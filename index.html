@@ -9,8 +9,11 @@
 <body>
   <div class="app-shell">
     <header class="hud-bar">
-      <div class="phase-badge">PHASE 01</div>
-      <h1 class="phase-title">Capstan Introduction</h1>
+      <div class="phase-tabs" role="tablist" aria-label="Phases">
+        <button id="tab-phase-1" class="phase-tab active" data-phase="1">PHASE 01</button>
+        <button id="tab-phase-2" class="phase-tab" data-phase="2">PHASE 02</button>
+      </div>
+      <h1 id="phase-title" class="phase-title">Capstan Introduction</h1>
       <div class="hud-controls">
         <button id="sound-toggle" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
         <button id="reset-btn" class="icon-btn" title="Reset Phase" aria-label="Reset Phase">↺</button>
@@ -27,10 +30,13 @@
 
       <div id="completion-overlay" class="completion-overlay hidden">
         <div class="completion-card">
-          <div class="completion-badge">MECHANISM ACTIVATED</div>
-          <h2>Phase 1 Complete</h2>
-          <p>You've mastered the basic pigment-shift capstan controls: rotating to shift pigments and engaging the hub to activate the mechanism.</p>
-          <button id="replay-btn" class="primary-btn">Replay Phase 1</button>
+          <div id="completion-badge" class="completion-badge">MECHANISM ACTIVATED</div>
+          <h2 id="completion-title">Phase 1 Complete</h2>
+          <p id="completion-desc">You've mastered the basic pigment-shift capstan controls: rotating to shift pigments and engaging the hub to activate the mechanism.</p>
+          <div class="completion-actions">
+            <button id="replay-btn" class="secondary-btn">Replay Phase</button>
+            <button id="next-phase-btn" class="primary-btn">Next: Phase 2 →</button>
+          </div>
         </div>
       </div>
     </main>

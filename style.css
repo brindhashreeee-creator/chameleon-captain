@@ -44,15 +44,55 @@ body {
   background: rgba(15, 19, 24, 0.65);
 }
 
-.phase-badge {
+.phase-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.phase-tab {
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  padding: 4px 10px;
+  letter-spacing: 0.1em;
+  padding: 5px 11px;
   border-radius: 999px;
+  background: #212a36;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.phase-tab:hover {
+  color: var(--text);
+  border-color: #3b4a60;
+}
+
+.phase-tab.active {
   background: rgba(56, 189, 248, 0.15);
   color: var(--accent);
-  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.completion-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.secondary-btn {
+  background: #212a36;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.secondary-btn:hover {
+  background: #2b3748;
 }
 
 .phase-title {
