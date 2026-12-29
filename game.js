@@ -23,6 +23,7 @@
   const tabPhase18 = document.getElementById("tab-phase-18");
   const tabPhase19 = document.getElementById("tab-phase-19");
   const tabPhase20 = document.getElementById("tab-phase-20");
+  const tabPhase21 = document.getElementById("tab-phase-21");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -63,6 +64,14 @@
   // Phase 5 constants
   const P5_COLOR_CAPSTAN = { x: 145, y: 180, radius: 66, hubRadius: 22, targetIdx: 1 }; // MAGENTA
   const P5_RATCHET = { x: 145, y: 405, radius: 74, hubRadius: 24 };
+
+  // Phase 21 constants
+  const P21_NODES = [
+    { x: 180, y: 180, radius: 58, color: "#22d3ee", label: "N1" },
+    { x: 410, y: 180, radius: 58, color: "#fbbf24", label: "N2" },
+    { x: 410, y: 390, radius: 58, color: "#e879f9", label: "N3" },
+    { x: 640, y: 390, radius: 58, color: "#34d399", label: "N4" },
+  ];
 
   // Phase 7 constants
   const P7_CAPSTANS = [
@@ -176,6 +185,12 @@
     // Phase 11/12 specific
     sentryAlert: 0,
     noiseLevel: 0,
+    // Phase 21 specific
+    p21Angles: [0, 0, 0, 0],
+    p21Vels: [0, 0, 0, 0],
+    p21Charges: [0, 0, 0, 0],
+    p21Selected: 0,
+    p21DraggingIdx: -1,
   };
 
   function setPhase(phase) {
@@ -200,6 +215,7 @@
     tabPhase18.classList.toggle("active", phase === 18);
     tabPhase19.classList.toggle("active", phase === 19);
     tabPhase20.classList.toggle("active", phase === 20);
+    tabPhase21.classList.toggle("active", phase === 21);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -239,7 +255,9 @@
         ? "Rapid Repositioning"
         : phase === 19
         ? "Combined Threat"
-        : "Dangerous Passage";
+        : phase === 20
+        ? "Dangerous Passage"
+        : "Multi Node Network";
     resetPhase();
   }
 
@@ -280,6 +298,11 @@
     state.bargeLane = 0;
     state.sentryAlert = 0;
     state.noiseLevel = 0;
+    state.p21Angles = [0, 0, 0, 0];
+    state.p21Vels = [0, 0, 0, 0];
+    state.p21Charges = [0, 0, 0, 0];
+    state.p21Selected = 0;
+    state.p21DraggingIdx = -1;
     completionOverlay.classList.add("hidden");
     updateTutorialUI();
   }
@@ -570,6 +593,17 @@
       tutorialText.innerHTML =
         'Steer <strong>CW</strong> (Upper) / <strong>CCW</strong> (Lower) around obstacles, fight strong currents, and pause when <strong>Predator Eyes</strong> open!';
     }
+
+    if (currentPhase === 21) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Multi-node chromatic network powered!";
+        return;
+      }
+      const nextIdx = state.p21Charges.findIndex((c) => c < 1);
+      stepPill.textContent = `NODE ${nextIdx + 1} / 4`;
+      tutorialText.innerHTML = `Activate the interconnected nodes in sequence: rotate <strong>N${nextIdx + 1}</strong> clockwise to 100%.`;
+    }
   }
 
   function tryActivate() {
@@ -625,11 +659,33 @@
     // Phase 11/12 specific
     sentryAlert: 0,
     noiseLevel: 0,
+    // Phase 21 specific
+    p21Angles: [0, 0, 0, 0],
+    p21Vels: [0, 0, 0, 0],
+    p21Charges: [0, 0, 0, 0],
+    p21Selected: 0,
+    p21DraggingIdx: -1,
   };
   }
 
   canvas.addEventListener("pointerdown", (e) => {
     const pos = getCanvasPos(e);
+    if (currentPhase === 21) {
+      for (let i = 0; i < P21_NODES.length; i++) {
+        const n = P21_NODES[i];
+        const dx = pos.x - n.x;
+        const dy = pos.y - n.y;
+        if (Math.hypot(dx, dy) <= n.radius + 20 && !state.activated) {
+          state.p21Selected = i;
+          state.p21DraggingIdx = i;
+          state.lastPointerAngle = Math.atan2(dy, dx);
+          canvas.classList.add("dragging");
+          canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+      return;
+    }
     if (currentPhase === 7 || currentPhase === 14) {
       for (let i = 0; i < P7_CAPSTANS.length; i++) {
         const w = P7_CAPSTANS[i];
@@ -713,6 +769,22 @@
   canvas.addEventListener("pointermove", (e) => {
     if (state.activated) return;
     const pos = getCanvasPos(e);
+
+    if (currentPhase === 21 && state.p21DraggingIdx !== -1) {
+      const idx = state.p21DraggingIdx;
+      const n = P21_NODES[idx];
+      const dx = pos.x - n.x;
+      const dy = pos.y - n.y;
+      const currentAngle = Math.atan2(dy, dx);
+      let delta = currentAngle - state.lastPointerAngle;
+      if (delta > Math.PI) delta -= Math.PI * 2;
+      if (delta < -Math.PI) delta += Math.PI * 2;
+      state.p21Angles[idx] += delta;
+      state.p21Vels[idx] = delta * 12;
+      applyP21Delta(idx, delta);
+      state.lastPointerAngle = currentAngle;
+      return;
+    }
 
     if ((currentPhase === 7 || currentPhase === 14) && state.p7DraggingIdx !== -1) {
       const idx = state.p7DraggingIdx;
@@ -1110,6 +1182,7 @@
     state.p3DraggingIdx = -1;
     state.p5DraggingIdx = -1;
     state.p7DraggingIdx = -1;
+    state.p21DraggingIdx = -1;
     canvas.classList.remove("dragging");
   }
 
@@ -1155,6 +1228,7 @@
   tabPhase18.addEventListener("click", () => setPhase(18));
   tabPhase19.addEventListener("click", () => setPhase(19));
   tabPhase20.addEventListener("click", () => setPhase(20));
+  tabPhase21.addEventListener("click", () => setPhase(21));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -1171,6 +1245,21 @@
 
     if (!state.activated) {
       const accel = 7.5;
+      if (currentPhase === 21) {
+        const idx = state.p21Selected;
+        if (state.keys.left) state.p21Vels[idx] -= accel * dt;
+        if (state.keys.right) state.p21Vels[idx] += accel * dt;
+        for (let i = 0; i < 4; i++) {
+          if (state.p21DraggingIdx !== i) {
+            const d = state.p21Vels[i] * dt;
+            state.p21Angles[i] += d;
+            state.p21Vels[i] *= Math.pow(0.06, dt);
+            applyP21Delta(i, d);
+          }
+        }
+        return;
+      }
+
       if (currentPhase === 7 || currentPhase === 14) {
         const idx = state.p7Selected;
         if (state.keys.left) state.p7Velocities[idx] -= accel * dt;
@@ -2851,6 +2940,94 @@
     }
   }
 
+  function applyP21Delta(idx, delta) {
+    if (state.activated || Math.abs(delta) <= 0.001) return;
+    if (idx > 0 && state.p21Charges[idx - 1] < 1) return;
+    if (delta > 0) {
+      state.p21Charges[idx] = Math.min(1, state.p21Charges[idx] + delta * 0.16);
+      if (state.p21Charges[idx] >= 1) {
+        updateTutorialUI();
+        if (idx === 3 && !state.activated) {
+          state.activated = true;
+          playActivate(true);
+          updateTutorialUI();
+          setTimeout(() => {
+            showCompletion(
+              "NETWORK POWERED",
+              "Phase 21 Complete",
+              "You activated all four interconnected capstan nodes in the correct sequence!",
+              false
+            );
+          }, 650);
+        }
+      }
+    }
+  }
+
+  function drawPhase21() {
+    // Interconnect lines N1 -> N2 -> N3 -> N4
+    for (let i = 0; i < P21_NODES.length - 1; i++) {
+      const a = P21_NODES[i];
+      const b = P21_NODES[i + 1];
+      const done = state.p21Charges[i] >= 1;
+      ctx.strokeStyle = done ? a.color : "#334155";
+      ctx.lineWidth = done ? 6 : 3;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+
+    P21_NODES.forEach((n, idx) => {
+      const charge = state.p21Charges[idx];
+      const locked = idx > 0 && state.p21Charges[idx - 1] < 1;
+      const isSelected = state.p21Selected === idx;
+
+      ctx.save();
+      ctx.translate(n.x, n.y);
+
+      ctx.beginPath();
+      ctx.arc(0, 0, n.radius + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge);
+      ctx.strokeStyle = n.color;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      if (isSelected && !locked) {
+        ctx.beginPath();
+        ctx.arc(0, 0, n.radius + 16, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      ctx.save();
+      ctx.rotate(state.p21Angles[idx]);
+      ctx.beginPath();
+      ctx.arc(0, 0, n.radius, 0, Math.PI * 2);
+      ctx.fillStyle = "#1e293b";
+      ctx.fill();
+      ctx.strokeStyle = locked ? "#475569" : n.color;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * (n.radius + 10), Math.sin(a) * (n.radius + 10));
+        ctx.strokeStyle = locked ? "#475569" : "#94a3b8";
+        ctx.lineWidth = 5;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.fillStyle = charge >= 1 ? n.color : "#f8fafc";
+      ctx.font = "700 12px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(locked ? "LOCK" : n.label, 0, 4);
+      ctx.restore();
+    });
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -2903,8 +3080,10 @@
       drawPhase18();
     } else if (currentPhase === 19) {
       drawPhase19();
-    } else {
+    } else if (currentPhase === 20) {
       drawPhase20();
+    } else {
+      drawPhase21();
     }
 
     requestAnimationFrame(loop);
