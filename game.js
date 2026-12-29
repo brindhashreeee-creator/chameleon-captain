@@ -25,6 +25,7 @@
   const tabPhase20 = document.getElementById("tab-phase-20");
   const tabPhase21 = document.getElementById("tab-phase-21");
   const tabPhase22 = document.getElementById("tab-phase-22");
+  const tabPhase23 = document.getElementById("tab-phase-23");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -220,6 +221,7 @@
     tabPhase20.classList.toggle("active", phase === 20);
     tabPhase21.classList.toggle("active", phase === 21);
     tabPhase22.classList.toggle("active", phase === 22);
+    tabPhase23.classList.toggle("active", phase === 23);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -263,7 +265,9 @@
         ? "Dangerous Passage"
         : phase === 21
         ? "Multi Node Network"
-        : "Advanced Pigment Logics";
+        : phase === 22
+        ? "Advanced Pigment Logics"
+        : "Ultimate Stealth";
     resetPhase();
   }
 
@@ -627,6 +631,17 @@
       stepPill.textContent = `STEP ${state.p22Step + 1} / 3`;
       tutorialText.innerHTML = `Rotate <strong>${cur.dir}</strong> to <strong>${cur.color}</strong>, then press <kbd>Space</kbd> or click Hub to lock.`;
     }
+
+    if (currentPhase === 23) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Ultimate Stealth achieved! All sentries and predators evaded.";
+        return;
+      }
+      stepPill.textContent = "ULTIMATE STEALTH";
+      tutorialText.innerHTML =
+        'Evade <strong>2 Sentries</strong> AND <strong>2 Camouflage Predators</strong>! Rotate only when all are clear.';
+    }
   }
 
   function tryActivate() {
@@ -965,6 +980,34 @@
               "VINE NETWORK ALIGNED",
               "Phase 2 Complete",
               "You've learned how clockwise and counter-clockwise ratchet rotation shifts growth across the connected vine network.",
+              false
+            );
+          }, 650);
+        }
+      }
+    }
+
+    if (currentPhase === 23 && Math.abs(delta) > 0.002 && !state.activated) {
+      const s1x = 520 + Math.sin(state.pulse * 0.55) * 210;
+      const s2x = 520 - Math.sin(state.pulse * 0.42) * 210;
+      const p1Active = Math.sin(state.pulse * 0.65) > 0.25;
+      const p2Active = Math.sin(state.pulse * 0.65 + 2.4) > 0.25;
+      if (s1x < 420 || s2x < 420 || p1Active || p2Active) {
+        state.sentryAlert = 1;
+        state.bargeProgress = Math.max(0, state.bargeProgress - Math.abs(delta) * 0.25);
+        playActivate(false);
+      } else {
+        state.bargeProgress = Math.min(1, state.bargeProgress + Math.abs(delta) * 0.12);
+        if (state.bargeProgress >= 0.98) {
+          state.bargeProgress = 1;
+          state.activated = true;
+          playActivate(true);
+          updateTutorialUI();
+          setTimeout(() => {
+            showCompletion(
+              "ULTIMATE STEALTH",
+              "Phase 23 Complete",
+              "You timed every capstan adjustment to evade both patrolling sentries and camouflage predators!",
               false
             );
           }, 650);
@@ -1315,6 +1358,7 @@
   tabPhase20.addEventListener("click", () => setPhase(20));
   tabPhase21.addEventListener("click", () => setPhase(21));
   tabPhase22.addEventListener("click", () => setPhase(22));
+  tabPhase23.addEventListener("click", () => setPhase(23));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -3141,6 +3185,26 @@
     });
   }
 
+  function drawPhase23() {
+    drawPhase16();
+    // Overlay 2 patrolling sentries on the central walkway
+    const sentries = [
+      { x: 520 + Math.sin(state.pulse * 0.55) * 210, y: 265 },
+      { x: 520 - Math.sin(state.pulse * 0.42) * 210, y: 325 },
+    ];
+    sentries.forEach((s) => {
+      const near = s.x < 420;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 14, 0, Math.PI * 2);
+      ctx.fillStyle = state.sentryAlert > 0.1 && near ? "#ef4444" : "#fbbf24";
+      ctx.fill();
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "700 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(state.sentryAlert > 0.1 && near ? "!" : "S", s.x, s.y + 4);
+    });
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -3197,8 +3261,10 @@
       drawPhase20();
     } else if (currentPhase === 21) {
       drawPhase21();
-    } else {
+    } else if (currentPhase === 22) {
       drawPhase22();
+    } else {
+      drawPhase23();
     }
 
     requestAnimationFrame(loop);
