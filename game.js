@@ -10,6 +10,7 @@
   const tabPhase5 = document.getElementById("tab-phase-5");
   const tabPhase6 = document.getElementById("tab-phase-6");
   const tabPhase7 = document.getElementById("tab-phase-7");
+  const tabPhase8 = document.getElementById("tab-phase-8");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -168,6 +169,7 @@
     tabPhase5.classList.toggle("active", phase === 5);
     tabPhase6.classList.toggle("active", phase === 6);
     tabPhase7.classList.toggle("active", phase === 7);
+    tabPhase8.classList.toggle("active", phase === 8);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -181,7 +183,9 @@
         ? "First Challenge"
         : phase === 6
         ? "Moving Currents"
-        : "Double Capstans";
+        : phase === 7
+        ? "Double Capstans"
+        : "Direction Control";
     resetPhase();
   }
 
@@ -356,6 +360,23 @@
         stepPill.textContent = "STEP 2 / 2";
         tutorialText.innerHTML =
           'Capstan A locked! Now rotate <strong>Capstan B</strong> (right) clockwise to open the gate.';
+      }
+    }
+
+    if (currentPhase === 8) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Direction control mastered! Barge moored.";
+        return;
+      }
+      if (state.bargeProgress < 0.5) {
+        stepPill.textContent = "STEP 1 / 2";
+        tutorialText.innerHTML =
+          'Rotate <strong>Clockwise (CW ↻)</strong> to pull the barge to 50%. Wrong direction slows it down!';
+      } else {
+        stepPill.textContent = "STEP 2 / 2";
+        tutorialText.innerHTML =
+          'Clutch flipped! Switch to <strong>Counter-Clockwise (CCW ↺)</strong> to finish hauling the barge.';
       }
     }
   }
@@ -589,6 +610,33 @@
       }
     }
 
+    if (currentPhase === 8 && Math.abs(delta) > 0.001) {
+      const reqDir = state.bargeProgress < 0.5 ? 1 : -1;
+      const actualDir = delta > 0 ? 1 : -1;
+      state.lastDirection = actualDir;
+      if (actualDir === reqDir) {
+        state.bargeProgress = Math.min(1, state.bargeProgress + Math.abs(delta) * 0.075);
+      } else {
+        // Incorrect direction slows down / drags barge back
+        state.bargeProgress = Math.max(0, state.bargeProgress - Math.abs(delta) * 0.03);
+      }
+      updateTutorialUI();
+      if (state.bargeProgress >= 0.98 && !state.activated) {
+        state.bargeProgress = 1;
+        state.activated = true;
+        playActivate(true);
+        updateTutorialUI();
+        setTimeout(() => {
+          showCompletion(
+            "DIRECTION CONTROL MASTERED",
+            "Phase 8 Complete",
+            "You switched ratchet directions on cue to keep the pulling mechanism moving smoothly.",
+            false
+          );
+        }, 650);
+      }
+    }
+
     if ((currentPhase === 4 || currentPhase === 6) && Math.abs(delta) > 0.001) {
       // Clockwise (delta > 0) reels in the rope and pulls the barge
       state.bargeProgress = Math.max(
@@ -651,6 +699,7 @@
   tabPhase5.addEventListener("click", () => setPhase(5));
   tabPhase6.addEventListener("click", () => setPhase(6));
   tabPhase7.addEventListener("click", () => setPhase(7));
+  tabPhase8.addEventListener("click", () => setPhase(8));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -1747,6 +1796,28 @@
     });
   }
 
+  function drawPhase8() {
+    drawPhase4();
+
+    const reqDir = state.bargeProgress < 0.5 ? 1 : -1;
+    const isWrong = state.lastDirection !== 0 && state.lastDirection !== reqDir && !state.activated;
+
+    ctx.save();
+    ctx.fillStyle = isWrong ? "#f87171" : "#34d399";
+    ctx.font = "700 13px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      isWrong
+        ? "WRONG DIRECTION — SLOWED!"
+        : reqDir === 1
+        ? "REQUIRED: CLOCKWISE (CW ↻)"
+        : "REQUIRED: COUNTER-CLOCKWISE (CCW ↺)",
+      P4_CAPSTAN.x,
+      P4_CAPSTAN.y - P4_CAPSTAN.radius - 28
+    );
+    ctx.restore();
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -1773,8 +1844,10 @@
       drawPhase5();
     } else if (currentPhase === 6) {
       drawPhase6();
-    } else {
+    } else if (currentPhase === 7) {
       drawPhase7();
+    } else {
+      drawPhase8();
     }
 
     requestAnimationFrame(loop);
