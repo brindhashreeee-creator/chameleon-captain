@@ -22,6 +22,7 @@
   const tabPhase17 = document.getElementById("tab-phase-17");
   const tabPhase18 = document.getElementById("tab-phase-18");
   const tabPhase19 = document.getElementById("tab-phase-19");
+  const tabPhase20 = document.getElementById("tab-phase-20");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -198,6 +199,7 @@
     tabPhase17.classList.toggle("active", phase === 17);
     tabPhase18.classList.toggle("active", phase === 18);
     tabPhase19.classList.toggle("active", phase === 19);
+    tabPhase20.classList.toggle("active", phase === 20);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -235,7 +237,9 @@
         ? "Detection Zones"
         : phase === 18
         ? "Rapid Repositioning"
-        : "Combined Threat";
+        : phase === 19
+        ? "Combined Threat"
+        : "Dangerous Passage";
     resetPhase();
   }
 
@@ -555,6 +559,17 @@
       tutorialText.innerHTML =
         'Overcome <strong>Currents</strong> while avoiding the <strong>Sentry</strong> and <strong>Predator Eyes</strong>!';
     }
+
+    if (currentPhase === 20) {
+      if (state.activated) {
+        stepPill.textContent = "LEVEL 4 COMPLETE";
+        tutorialText.innerHTML = "Dangerous Passage cleared! Heavy barge moored safely.";
+        return;
+      }
+      stepPill.textContent = "DANGEROUS PASSAGE";
+      tutorialText.innerHTML =
+        'Steer <strong>CW</strong> (Upper) / <strong>CCW</strong> (Lower) around obstacles, fight strong currents, and pause when <strong>Predator Eyes</strong> open!';
+    }
   }
 
   function tryActivate() {
@@ -801,6 +816,18 @@
             );
           }, 650);
         }
+      }
+    }
+
+    if (currentPhase === 20 && Math.abs(delta) > 0.002 && !state.activated) {
+      state.bargeLane = delta > 0 ? 0 : 1;
+      const predActive = Math.sin(state.pulse * 0.65) > 0.35;
+      if (predActive) {
+        state.sentryAlert = 1;
+        state.bargeProgress = Math.max(0, state.bargeProgress - Math.abs(delta) * 0.14);
+        playActivate(false);
+      } else {
+        state.bargeProgress = Math.min(1, state.bargeProgress + Math.abs(delta) * 0.08);
       }
     }
 
@@ -1127,6 +1154,7 @@
   tabPhase17.addEventListener("click", () => setPhase(17));
   tabPhase18.addEventListener("click", () => setPhase(18));
   tabPhase19.addEventListener("click", () => setPhase(19));
+  tabPhase20.addEventListener("click", () => setPhase(20));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -1231,8 +1259,13 @@
         state.bargeProgress = Math.max(0, state.bargeProgress - currentStrength * dt);
       }
 
-      if (currentPhase === 9) {
-        state.bargeProgress = Math.min(1, state.bargeProgress + 0.085 * dt);
+      if (currentPhase === 9 || currentPhase === 20) {
+        if (currentPhase === 20) {
+          // Strong current pushes heavy barge back
+          state.bargeProgress = Math.max(0, state.bargeProgress - 0.035 * dt);
+        } else {
+          state.bargeProgress = Math.min(1, state.bargeProgress + 0.085 * dt);
+        }
         // Obstacles: Upper lane at 0.32..0.42, Lower lane at 0.65..0.75
         const hitUpper = state.bargeLane === 0 && state.bargeProgress > 0.31 && state.bargeProgress < 0.41;
         const hitLower = state.bargeLane === 1 && state.bargeProgress > 0.64 && state.bargeProgress < 0.74;
@@ -1246,9 +1279,11 @@
           updateTutorialUI();
           setTimeout(() => {
             showCompletion(
-              "OBSTACLES CLEARED",
-              "Phase 9 Complete",
-              "You adjusted the vine network to steer the barge safely past the floating jungle obstacles.",
+              currentPhase === 20 ? "LEVEL 4 COMPLETE" : "OBSTACLES CLEARED",
+              currentPhase === 20 ? "Dangerous Passage Complete" : "Phase 9 Complete",
+              currentPhase === 20
+                ? "You guided the heavy barge through the dangerous jungle waterway, avoiding predators, obstacles, and strong currents!"
+                : "You adjusted the vine network to steer the barge safely past the floating jungle obstacles.",
               false
             );
           }, 650);
@@ -2787,6 +2822,35 @@
     }
   }
 
+  function drawPhase20() {
+    drawPhase9();
+
+    // Camouflage Predator Eyes in upper-right canopy
+    const predActive = Math.sin(state.pulse * 0.65) > 0.35;
+    const px = 720;
+    const py = 115;
+    if (predActive) {
+      ctx.fillStyle = state.sentryAlert > 0.1 ? "rgba(239, 68, 68, 0.25)" : "rgba(251, 191, 36, 0.16)";
+      ctx.beginPath();
+      ctx.arc(px, py, 85, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = state.sentryAlert > 0.1 ? "#ef4444" : "#fde047";
+      ctx.beginPath();
+      ctx.arc(px - 10, py, 5, 0, Math.PI * 2);
+      ctx.arc(px + 10, py, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = "#15803d";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(px - 14, py);
+      ctx.lineTo(px - 4, py);
+      ctx.moveTo(px + 4, py);
+      ctx.lineTo(px + 14, py);
+      ctx.stroke();
+    }
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -2837,8 +2901,10 @@
       drawPhase17();
     } else if (currentPhase === 18) {
       drawPhase18();
-    } else {
+    } else if (currentPhase === 19) {
       drawPhase19();
+    } else {
+      drawPhase20();
     }
 
     requestAnimationFrame(loop);
