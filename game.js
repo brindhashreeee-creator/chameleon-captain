@@ -20,6 +20,7 @@
   const tabPhase15 = document.getElementById("tab-phase-15");
   const tabPhase16 = document.getElementById("tab-phase-16");
   const tabPhase17 = document.getElementById("tab-phase-17");
+  const tabPhase18 = document.getElementById("tab-phase-18");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -194,6 +195,7 @@
     tabPhase15.classList.toggle("active", phase === 15);
     tabPhase16.classList.toggle("active", phase === 16);
     tabPhase17.classList.toggle("active", phase === 17);
+    tabPhase18.classList.toggle("active", phase === 18);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -227,7 +229,9 @@
         ? "Silent Barge Challenge"
         : phase === 16
         ? "Predator Introduction"
-        : "Detection Zones";
+        : phase === 17
+        ? "Detection Zones"
+        : "Rapid Repositioning";
     resetPhase();
   }
 
@@ -525,6 +529,17 @@
       tutorialText.innerHTML =
         'The predator sweeps its <strong>viewing direction</strong>. Rotate the Capstan only when its cone points <strong>away</strong>!';
     }
+
+    if (currentPhase === 18) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Moving capstan charged! Rapid repositioning mastered.";
+        return;
+      }
+      stepPill.textContent = "RAPID REPOSITION";
+      tutorialText.innerHTML =
+        'The <strong>Capstan</strong> moves along the track! Rotate it when it is <strong>outside</strong> the predator\'s shifting zone.';
+    }
   }
 
   function tryActivate() {
@@ -641,7 +656,13 @@
     }
 
     const wheel =
-      currentPhase === 1 ? CAPSTAN : currentPhase === 2 ? RATCHET : P4_CAPSTAN;
+      currentPhase === 1
+        ? CAPSTAN
+        : currentPhase === 2
+        ? RATCHET
+        : currentPhase === 18
+        ? { x: P4_CAPSTAN.x, y: 295 + Math.sin(state.pulse * 0.7) * 110, radius: P4_CAPSTAN.radius }
+        : P4_CAPSTAN;
     const dx = pos.x - wheel.x;
     const dy = pos.y - wheel.y;
     const dist = Math.hypot(dx, dy);
@@ -715,7 +736,13 @@
 
     if (!state.dragging) return;
     const wheel =
-      currentPhase === 1 ? CAPSTAN : currentPhase === 2 ? RATCHET : P4_CAPSTAN;
+      currentPhase === 1
+        ? CAPSTAN
+        : currentPhase === 2
+        ? RATCHET
+        : currentPhase === 18
+        ? { x: P4_CAPSTAN.x, y: 295 + Math.sin(state.pulse * 0.7) * 110, radius: P4_CAPSTAN.radius }
+        : P4_CAPSTAN;
     const dx = pos.x - wheel.x;
     const dy = pos.y - wheel.y;
     const currentAngle = Math.atan2(dy, dx);
@@ -755,6 +782,33 @@
               "VINE NETWORK ALIGNED",
               "Phase 2 Complete",
               "You've learned how clockwise and counter-clockwise ratchet rotation shifts growth across the connected vine network.",
+              false
+            );
+          }, 650);
+        }
+      }
+    }
+
+    if (currentPhase === 18 && Math.abs(delta) > 0.002 && !state.activated) {
+      const capY = 295 + Math.sin(state.pulse * 0.7) * 110;
+      const predUpper = Math.sin(state.pulse * 0.45) > 0;
+      const inZone = predUpper ? capY < 295 : capY >= 295;
+      if (inZone) {
+        state.sentryAlert = 1;
+        state.bargeProgress = Math.max(0, state.bargeProgress - Math.abs(delta) * 0.2);
+        playActivate(false);
+      } else {
+        state.bargeProgress = Math.min(1, state.bargeProgress + Math.abs(delta) * 0.12);
+        if (state.bargeProgress >= 0.98) {
+          state.bargeProgress = 1;
+          state.activated = true;
+          playActivate(true);
+          updateTutorialUI();
+          setTimeout(() => {
+            showCompletion(
+              "REPOSITIONED",
+              "Phase 18 Complete",
+              "You tracked the moving capstan and responded quickly to the predator's shifting detection zone.",
               false
             );
           }, 650);
@@ -1030,6 +1084,7 @@
   tabPhase15.addEventListener("click", () => setPhase(15));
   tabPhase16.addEventListener("click", () => setPhase(16));
   tabPhase17.addEventListener("click", () => setPhase(17));
+  tabPhase18.addEventListener("click", () => setPhase(18));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -2600,6 +2655,67 @@
     ctx.restore();
   }
 
+  function drawPhase18() {
+    const capY = 295 + Math.sin(state.pulse * 0.7) * 110;
+    const predUpper = Math.sin(state.pulse * 0.45) > 0;
+
+    // Track for moving capstan
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(P4_CAPSTAN.x, 160);
+    ctx.lineTo(P4_CAPSTAN.x, 430);
+    ctx.stroke();
+
+    // Predator's active zone (Upper or Lower)
+    const zy = predUpper ? 110 : 295;
+    ctx.fillStyle = state.sentryAlert > 0.1 ? "rgba(239, 68, 68, 0.22)" : "rgba(251, 191, 36, 0.12)";
+    ctx.fillRect(100, zy, 700, 185);
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(100, zy, 700, 185);
+
+    ctx.fillStyle = "#fbbf24";
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(predUpper ? "PREDATOR ZONE (UPPER)" : "PREDATOR ZONE (LOWER)", 780, zy + 24);
+
+    // Moving Capstan
+    ctx.save();
+    ctx.translate(P4_CAPSTAN.x, capY);
+    ctx.beginPath();
+    ctx.arc(0, 0, P4_CAPSTAN.radius + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * state.bargeProgress);
+    ctx.strokeStyle = "#34d399";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(state.angle);
+    ctx.beginPath();
+    ctx.arc(0, 0, P4_CAPSTAN.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#1e293b";
+    ctx.fill();
+    ctx.strokeStyle = state.sentryAlert > 0.1 ? "#ef4444" : "#34d399";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * (P4_CAPSTAN.radius + 12), Math.sin(a) * (P4_CAPSTAN.radius + 12));
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 6;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(Math.round(state.bargeProgress * 100) + "%", 0, 4);
+    ctx.restore();
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -2646,8 +2762,10 @@
       drawPhase15();
     } else if (currentPhase === 16) {
       drawPhase16();
-    } else {
+    } else if (currentPhase === 17) {
       drawPhase17();
+    } else {
+      drawPhase18();
     }
 
     requestAnimationFrame(loop);
