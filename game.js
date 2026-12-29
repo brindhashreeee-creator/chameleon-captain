@@ -11,6 +11,7 @@
   const tabPhase6 = document.getElementById("tab-phase-6");
   const tabPhase7 = document.getElementById("tab-phase-7");
   const tabPhase8 = document.getElementById("tab-phase-8");
+  const tabPhase9 = document.getElementById("tab-phase-9");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -158,6 +159,8 @@
     p7Selected: 0,
     p7DraggingIdx: -1,
     p7LastDetents: [0, 0],
+    // Phase 8/9 specific
+    bargeLane: 0, // 0 = upper lane, 1 = lower lane
   };
 
   function setPhase(phase) {
@@ -170,6 +173,7 @@
     tabPhase6.classList.toggle("active", phase === 6);
     tabPhase7.classList.toggle("active", phase === 7);
     tabPhase8.classList.toggle("active", phase === 8);
+    tabPhase9.classList.toggle("active", phase === 9);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -185,7 +189,9 @@
         ? "Moving Currents"
         : phase === 7
         ? "Double Capstans"
-        : "Direction Control";
+        : phase === 8
+        ? "Direction Control"
+        : "Jungle Obstacles";
     resetPhase();
   }
 
@@ -223,6 +229,7 @@
     state.p7Selected = 0;
     state.p7DraggingIdx = -1;
     state.p7LastDetents = [0, 0];
+    state.bargeLane = 0;
     completionOverlay.classList.add("hidden");
     updateTutorialUI();
   }
@@ -379,6 +386,17 @@
           'Clutch flipped! Switch to <strong>Counter-Clockwise (CCW ↺)</strong> to finish hauling the barge.';
       }
     }
+
+    if (currentPhase === 9) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Barge guided safely past all jungle obstacles!";
+        return;
+      }
+      stepPill.textContent = "STEER VINES";
+      tutorialText.innerHTML =
+        'Rotate the Vine Ratchet <strong>CW</strong> (Upper Lane) or <strong>CCW</strong> (Lower Lane) to steer the barge around floating obstacles.';
+    }
   }
 
   function tryActivate() {
@@ -428,7 +446,9 @@
     return {
       x: (e.clientX - rect.left) * scaleX,
       y: (e.clientY - rect.top) * scaleY,
-    };
+      // Phase 8/9 specific
+    bargeLane: 0, // 0 = upper lane, 1 = lower lane
+  };
   }
 
   canvas.addEventListener("pointerdown", (e) => {
@@ -610,6 +630,10 @@
       }
     }
 
+    if (currentPhase === 9 && Math.abs(delta) > 0.001) {
+      state.bargeLane = delta > 0 ? 0 : 1; // CW = Upper, CCW = Lower
+    }
+
     if (currentPhase === 8 && Math.abs(delta) > 0.001) {
       const reqDir = state.bargeProgress < 0.5 ? 1 : -1;
       const actualDir = delta > 0 ? 1 : -1;
@@ -700,6 +724,7 @@
   tabPhase6.addEventListener("click", () => setPhase(6));
   tabPhase7.addEventListener("click", () => setPhase(7));
   tabPhase8.addEventListener("click", () => setPhase(8));
+  tabPhase9.addEventListener("click", () => setPhase(9));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -800,6 +825,30 @@
         // Shifting current pushes barge backward (0.04 to 0.11 per sec)
         const currentStrength = 0.055 + 0.045 * Math.sin(state.pulse * 0.55);
         state.bargeProgress = Math.max(0, state.bargeProgress - currentStrength * dt);
+      }
+
+      if (currentPhase === 9) {
+        state.bargeProgress = Math.min(1, state.bargeProgress + 0.085 * dt);
+        // Obstacles: Upper lane at 0.32..0.42, Lower lane at 0.65..0.75
+        const hitUpper = state.bargeLane === 0 && state.bargeProgress > 0.31 && state.bargeProgress < 0.41;
+        const hitLower = state.bargeLane === 1 && state.bargeProgress > 0.64 && state.bargeProgress < 0.74;
+        if (hitUpper || hitLower) {
+          state.bargeProgress = Math.max(0, state.bargeProgress - 0.18 * dt);
+        }
+        if (state.bargeProgress >= 0.98 && !state.activated) {
+          state.bargeProgress = 1;
+          state.activated = true;
+          playActivate(true);
+          updateTutorialUI();
+          setTimeout(() => {
+            showCompletion(
+              "OBSTACLES CLEARED",
+              "Phase 9 Complete",
+              "You adjusted the vine network to steer the barge safely past the floating jungle obstacles.",
+              false
+            );
+          }, 650);
+        }
       }
 
       if (currentPhase === 1 && !state.hasRotatedEnough && state.totalRotated > 1.2) {
@@ -1818,6 +1867,95 @@
     ctx.restore();
   }
 
+  function drawPhase9() {
+    // Water channel
+    const waterGrad = ctx.createLinearGradient(0, 170, 0, 450);
+    waterGrad.addColorStop(0, "rgba(14, 116, 144, 0.3)");
+    waterGrad.addColorStop(1, "rgba(15, 23, 42, 0.85)");
+    ctx.fillStyle = waterGrad;
+    ctx.fillRect(280, 170, canvas.width - 280, 280);
+
+    const laneY = [245, 375];
+    // Lane guide lines
+    ctx.setLineDash([8, 8]);
+    ctx.strokeStyle = "rgba(52, 211, 153, 0.25)";
+    ctx.lineWidth = 2;
+    laneY.forEach((y) => {
+      ctx.beginPath();
+      ctx.moveTo(300, y);
+      ctx.lineTo(820, y);
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+
+    // Floating Jungle Obstacles (Logs)
+    const obs = [
+      { x: 340 + 420 * 0.36, y: laneY[0], label: "LOG" },
+      { x: 340 + 420 * 0.69, y: laneY[1], label: "ROCK" },
+    ];
+    obs.forEach((o) => {
+      ctx.fillStyle = "#78350f";
+      ctx.fillRect(o.x - 24, o.y - 16, 48, 32);
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(o.x - 24, o.y - 16, 48, 32);
+      ctx.fillStyle = "#fde68a";
+      ctx.font = "700 10px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(o.label, o.x, o.y + 4);
+    });
+
+    // Barge
+    const bx = 340 + 440 * state.bargeProgress;
+    const by = laneY[state.bargeLane];
+    ctx.strokeStyle = "#34d399";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(P4_CAPSTAN.x + 40, P4_CAPSTAN.y);
+    ctx.lineTo(bx - 40, by);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(-38, -14, 76, 28);
+    ctx.strokeStyle = state.activated ? "#34d399" : "#e2e8f0";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(-38, -14, 76, 28);
+    ctx.restore();
+
+    // Vine Ratchet on left
+    ctx.save();
+    ctx.translate(P4_CAPSTAN.x, P4_CAPSTAN.y);
+    ctx.rotate(state.angle);
+    ctx.beginPath();
+    ctx.arc(0, 0, P4_CAPSTAN.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#1e293b";
+    ctx.fill();
+    ctx.strokeStyle = "#34d399";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * (P4_CAPSTAN.radius + 14), Math.sin(a) * (P4_CAPSTAN.radius + 14));
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 6;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = "#34d399";
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      state.bargeLane === 0 ? "LANE: UPPER (CW)" : "LANE: LOWER (CCW)",
+      P4_CAPSTAN.x,
+      P4_CAPSTAN.y + P4_CAPSTAN.radius + 34
+    );
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -1846,8 +1984,10 @@
       drawPhase6();
     } else if (currentPhase === 7) {
       drawPhase7();
-    } else {
+    } else if (currentPhase === 8) {
       drawPhase8();
+    } else {
+      drawPhase9();
     }
 
     requestAnimationFrame(loop);
