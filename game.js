@@ -18,6 +18,7 @@
   const tabPhase13 = document.getElementById("tab-phase-13");
   const tabPhase14 = document.getElementById("tab-phase-14");
   const tabPhase15 = document.getElementById("tab-phase-15");
+  const tabPhase16 = document.getElementById("tab-phase-16");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -190,6 +191,7 @@
     tabPhase13.classList.toggle("active", phase === 13);
     tabPhase14.classList.toggle("active", phase === 14);
     tabPhase15.classList.toggle("active", phase === 15);
+    tabPhase16.classList.toggle("active", phase === 16);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -219,7 +221,9 @@
         ? "Patrol Timing"
         : phase === 14
         ? "Multiple Mechanisms"
-        : "Silent Barge Challenge";
+        : phase === 15
+        ? "Silent Barge Challenge"
+        : "Predator Introduction";
     resetPhase();
   }
 
@@ -495,6 +499,17 @@
       tutorialText.innerHTML =
         'Haul the barge <strong>Clockwise</strong> gently when sentries are away. Avoid both <strong>Patrols</strong> and <strong>Loud Noise</strong>!';
     }
+
+    if (currentPhase === 16) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Predators evaded! Capstan charged.";
+        return;
+      }
+      stepPill.textContent = "LEVEL 4 — PREDATORS";
+      tutorialText.innerHTML =
+        'Watch the jungle vines for <strong>glowing predator eyes</strong>. Pause when their <strong>detection zone</strong> is active!';
+    }
   }
 
   function tryActivate() {
@@ -732,6 +747,32 @@
       }
     }
 
+    if (currentPhase === 16 && Math.abs(delta) > 0.002 && !state.activated) {
+      const p1Active = Math.sin(state.pulse * 0.65) > 0.25;
+      const p2Active = Math.sin(state.pulse * 0.65 + 2.4) > 0.25;
+      if (p1Active || p2Active) {
+        state.sentryAlert = 1;
+        state.bargeProgress = Math.max(0, state.bargeProgress - Math.abs(delta) * 0.22);
+        playActivate(false);
+      } else {
+        state.bargeProgress = Math.min(1, state.bargeProgress + Math.abs(delta) * 0.11);
+        if (state.bargeProgress >= 0.98) {
+          state.bargeProgress = 1;
+          state.activated = true;
+          playActivate(true);
+          updateTutorialUI();
+          setTimeout(() => {
+            showCompletion(
+              "PREDATORS EVADED",
+              "Phase 16 Complete",
+              "You spotted the camouflage predators' glowing eyes and froze whenever their detection zones opened.",
+              false
+            );
+          }, 650);
+        }
+      }
+    }
+
     if (currentPhase === 15 && Math.abs(delta) > 0.002 && !state.activated) {
       const speed = Math.abs(state.angularVelocity);
       state.noiseLevel = Math.min(1, state.noiseLevel + speed * 0.042);
@@ -945,6 +986,7 @@
   tabPhase13.addEventListener("click", () => setPhase(13));
   tabPhase14.addEventListener("click", () => setPhase(14));
   tabPhase15.addEventListener("click", () => setPhase(15));
+  tabPhase16.addEventListener("click", () => setPhase(16));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -2368,6 +2410,87 @@
     drawPhase12();
   }
 
+  function drawPhase16() {
+    // Jungle Vine Canopy on right
+    ctx.fillStyle = "rgba(20, 83, 45, 0.35)";
+    ctx.fillRect(420, 110, 420, 340);
+    ctx.strokeStyle = "#166534";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(420, 110, 420, 340);
+
+    const predators = [
+      { x: 560, y: 205, active: Math.sin(state.pulse * 0.65) > 0.25 },
+      { x: 690, y: 355, active: Math.sin(state.pulse * 0.65 + 2.4) > 0.25 },
+    ];
+
+    predators.forEach((p) => {
+      if (p.active) {
+        // Temporary Detection Zone
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.arc(p.x, p.y, 260, Math.PI - 0.55, Math.PI + 0.55);
+        ctx.closePath();
+        ctx.fillStyle = state.sentryAlert > 0.1 ? "rgba(239, 68, 68, 0.28)" : "rgba(251, 191, 36, 0.16)";
+        ctx.fill();
+        ctx.strokeStyle = state.sentryAlert > 0.1 ? "#ef4444" : "#fbbf24";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Glowing Eyes
+        ctx.fillStyle = state.sentryAlert > 0.1 ? "#ef4444" : "#fde047";
+        ctx.beginPath();
+        ctx.arc(p.x - 10, p.y - 4, 5, 0, Math.PI * 2);
+        ctx.arc(p.x + 10, p.y - 4, 5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Camouflaged (eyes closed)
+        ctx.strokeStyle = "#15803d";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(p.x - 14, p.y);
+        ctx.lineTo(p.x - 4, p.y);
+        ctx.moveTo(p.x + 4, p.y);
+        ctx.lineTo(p.x + 14, p.y);
+        ctx.stroke();
+      }
+    });
+
+    // Capstan on left
+    ctx.save();
+    ctx.translate(P4_CAPSTAN.x, P4_CAPSTAN.y);
+    ctx.beginPath();
+    ctx.arc(0, 0, P4_CAPSTAN.radius + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * state.bargeProgress);
+    ctx.strokeStyle = "#34d399";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(state.angle);
+    ctx.beginPath();
+    ctx.arc(0, 0, P4_CAPSTAN.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#1e293b";
+    ctx.fill();
+    ctx.strokeStyle = state.sentryAlert > 0.1 ? "#ef4444" : "#34d399";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * (P4_CAPSTAN.radius + 14), Math.sin(a) * (P4_CAPSTAN.radius + 14));
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 6;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(Math.round(state.bargeProgress * 100) + "%", 0, 4);
+    ctx.restore();
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -2410,8 +2533,10 @@
       drawPhase13();
     } else if (currentPhase === 14) {
       drawPhase14();
-    } else {
+    } else if (currentPhase === 15) {
       drawPhase15();
+    } else {
+      drawPhase16();
     }
 
     requestAnimationFrame(loop);
