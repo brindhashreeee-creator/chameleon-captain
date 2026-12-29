@@ -7,6 +7,7 @@
   const tabPhase2 = document.getElementById("tab-phase-2");
   const tabPhase3 = document.getElementById("tab-phase-3");
   const tabPhase4 = document.getElementById("tab-phase-4");
+  const tabPhase5 = document.getElementById("tab-phase-5");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -43,6 +44,10 @@
   const P4_BARGE_START_X = 760;
   const P4_BARGE_END_X = 365;
   const P4_WATER_Y = 330;
+
+  // Phase 5 constants
+  const P5_COLOR_CAPSTAN = { x: 145, y: 180, radius: 66, hubRadius: 22, targetIdx: 1 }; // MAGENTA
+  const P5_RATCHET = { x: 145, y: 405, radius: 74, hubRadius: 24 };
 
   let soundEnabled = true;
   let audioCtx = null;
@@ -127,6 +132,15 @@
 
     // Phase 4 specific
     bargeProgress: 0, // 0 (start) -> 1 (destination)
+
+    // Phase 5 specific
+    p5ColorAngle: 0,
+    p5ColorVel: 0,
+    p5RatchetAngle: 0,
+    p5RatchetVel: 0,
+    p5Selected: 0, // 0 = color capstan, 1 = ratchet
+    p5DraggingIdx: -1,
+    p5LastDetents: [0, 0],
   };
 
   function setPhase(phase) {
@@ -135,6 +149,7 @@
     tabPhase2.classList.toggle("active", phase === 2);
     tabPhase3.classList.toggle("active", phase === 3);
     tabPhase4.classList.toggle("active", phase === 4);
+    tabPhase5.classList.toggle("active", phase === 5);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -142,7 +157,9 @@
         ? "Ratchet Rotation"
         : phase === 3
         ? "Color Matching"
-        : "Barge Movement";
+        : phase === 4
+        ? "Barge Movement"
+        : "First Challenge";
     resetPhase();
   }
 
@@ -167,6 +184,13 @@
     state.p3DraggingIdx = -1;
     state.p3LastDetents = [0, 0];
     state.bargeProgress = 0;
+    state.p5ColorAngle = 0;
+    state.p5ColorVel = 0;
+    state.p5RatchetAngle = 0;
+    state.p5RatchetVel = 0;
+    state.p5Selected = 0;
+    state.p5DraggingIdx = -1;
+    state.p5LastDetents = [0, 0];
     completionOverlay.classList.add("hidden");
     updateTutorialUI();
   }
@@ -260,6 +284,24 @@
       tutorialText.innerHTML =
         'Rotate the Capstan <strong>Clockwise</strong> (<kbd>D</kbd> / <kbd>→</kbd> or drag CW) to reel in the rope and pull the barge to the mooring.';
     }
+
+    if (currentPhase === 5) {
+      if (state.activated) {
+        stepPill.textContent = "LEVEL 1 COMPLETE";
+        tutorialText.innerHTML = "Barge hauled! First Challenge complete.";
+        return;
+      }
+      const matched = getActivePigmentIndex(state.p5ColorAngle) === P5_COLOR_CAPSTAN.targetIdx;
+      if (!matched) {
+        stepPill.textContent = "STEP 1 / 2";
+        tutorialText.innerHTML =
+          'Match the top Pigment Capstan to <strong>MAGENTA</strong> to unlock the Ratchet Winch.';
+      } else {
+        stepPill.textContent = "STEP 2 / 2";
+        tutorialText.innerHTML =
+          'Winch unlocked! Rotate the bottom <strong>Ratchet Clockwise</strong> to haul the barge to the destination.';
+      }
+    }
   }
 
   function tryActivate() {
@@ -314,6 +356,23 @@
 
   canvas.addEventListener("pointerdown", (e) => {
     const pos = getCanvasPos(e);
+    if (currentPhase === 5) {
+      const wheels = [P5_COLOR_CAPSTAN, P5_RATCHET];
+      for (let i = 0; i < wheels.length; i++) {
+        const w = wheels[i];
+        const dx = pos.x - w.x;
+        const dy = pos.y - w.y;
+        if (Math.hypot(dx, dy) <= w.radius + 26 && !state.activated) {
+          state.p5Selected = i;
+          state.p5DraggingIdx = i;
+          state.lastPointerAngle = Math.atan2(dy, dx);
+          canvas.classList.add("dragging");
+          canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+      return;
+    }
     if (currentPhase === 3) {
       const jDist = Math.hypot(pos.x - P3_JUNCTION.x, pos.y - P3_JUNCTION.y);
       if (jDist <= P3_JUNCTION.radius + 10) {
@@ -358,6 +417,26 @@
   canvas.addEventListener("pointermove", (e) => {
     if (state.activated) return;
     const pos = getCanvasPos(e);
+
+    if (currentPhase === 5 && state.p5DraggingIdx !== -1) {
+      const w = state.p5DraggingIdx === 0 ? P5_COLOR_CAPSTAN : P5_RATCHET;
+      const dx = pos.x - w.x;
+      const dy = pos.y - w.y;
+      const currentAngle = Math.atan2(dy, dx);
+      let delta = currentAngle - state.lastPointerAngle;
+      if (delta > Math.PI) delta -= Math.PI * 2;
+      if (delta < -Math.PI) delta += Math.PI * 2;
+      if (state.p5DraggingIdx === 0) {
+        state.p5ColorAngle += delta;
+        state.p5ColorVel = delta * 12;
+      } else {
+        state.p5RatchetAngle += delta;
+        state.p5RatchetVel = delta * 12;
+        applyP5RatchetDelta(delta);
+      }
+      state.lastPointerAngle = currentAngle;
+      return;
+    }
 
     if (currentPhase === 3 && state.p3DraggingIdx !== -1) {
       const cap = P3_CAPSTANS[state.p3DraggingIdx];
@@ -448,6 +527,7 @@
   function endDrag() {
     state.dragging = false;
     state.p3DraggingIdx = -1;
+    state.p5DraggingIdx = -1;
     canvas.classList.remove("dragging");
   }
 
@@ -477,6 +557,7 @@
   tabPhase2.addEventListener("click", () => setPhase(2));
   tabPhase3.addEventListener("click", () => setPhase(3));
   tabPhase4.addEventListener("click", () => setPhase(4));
+  tabPhase5.addEventListener("click", () => setPhase(5));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -491,6 +572,39 @@
 
     if (!state.activated) {
       const accel = 7.5;
+      if (currentPhase === 5) {
+        if (state.keys.left) {
+          if (state.p5Selected === 0) state.p5ColorVel -= accel * dt;
+          else state.p5RatchetVel -= accel * dt;
+        }
+        if (state.keys.right) {
+          if (state.p5Selected === 0) state.p5ColorVel += accel * dt;
+          else state.p5RatchetVel += accel * dt;
+        }
+        if (state.p5DraggingIdx !== 0) {
+          state.p5ColorAngle += state.p5ColorVel * dt;
+          state.p5ColorVel *= Math.pow(0.06, dt);
+        }
+        if (state.p5DraggingIdx !== 1) {
+          const d = state.p5RatchetVel * dt;
+          state.p5RatchetAngle += d;
+          state.p5RatchetVel *= Math.pow(0.06, dt);
+          applyP5RatchetDelta(d);
+        }
+        const d0 = Math.round((state.p5ColorAngle / (Math.PI * 2)) * 12);
+        if (d0 !== state.p5LastDetents[0]) {
+          state.p5LastDetents[0] = d0;
+          playTick(500);
+          updateTutorialUI();
+        }
+        const d1 = Math.round((state.p5RatchetAngle / (Math.PI * 2)) * 12);
+        if (d1 !== state.p5LastDetents[1]) {
+          state.p5LastDetents[1] = d1;
+          playTick(420);
+        }
+        return;
+      }
+
       if (currentPhase === 3) {
         const idx = state.p3Selected;
         if (state.keys.left) state.p3Velocities[idx] -= accel * dt;
@@ -1179,6 +1293,184 @@
     ctx.restore();
   }
 
+  function applyP5RatchetDelta(delta) {
+    const matched = getActivePigmentIndex(state.p5ColorAngle) === P5_COLOR_CAPSTAN.targetIdx;
+    if (!matched || state.activated || Math.abs(delta) <= 0.001) return;
+    state.bargeProgress = Math.max(0, Math.min(1, state.bargeProgress + delta * 0.065));
+    if (state.bargeProgress >= 0.98 && !state.activated) {
+      state.bargeProgress = 1;
+      state.activated = true;
+      playActivate(true);
+      updateTutorialUI();
+      setTimeout(() => {
+        showCompletion(
+          "LEVEL 1 COMPLETE",
+          "First Challenge Complete",
+          "You combined pigment color matching with ratchet rotation to unlock the winch and haul the barge safely to its destination!",
+          false
+        );
+      }, 650);
+    }
+  }
+
+  // --- PHASE 5 RENDERING ---
+  function drawPhase5() {
+    const matched = getActivePigmentIndex(state.p5ColorAngle) === P5_COLOR_CAPSTAN.targetIdx;
+
+    // Water & Dock
+    const waterGrad = ctx.createLinearGradient(0, P4_WATER_Y, 0, canvas.height);
+    waterGrad.addColorStop(0, "rgba(14, 116, 144, 0.35)");
+    waterGrad.addColorStop(1, "rgba(15, 23, 42, 0.9)");
+    ctx.fillStyle = waterGrad;
+    ctx.fillRect(260, P4_WATER_Y, canvas.width - 260, canvas.height - P4_WATER_Y);
+
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(0, 0, 260, canvas.height);
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(260, 0);
+    ctx.lineTo(260, canvas.height);
+    ctx.stroke();
+
+    // Destination Mooring
+    ctx.fillStyle = state.activated ? "#34d399" : "#fbbf24";
+    ctx.fillRect(P4_BARGE_END_X - 42, P4_WATER_Y - 52, 10, 42);
+    ctx.beginPath();
+    ctx.arc(P4_BARGE_END_X - 37, P4_WATER_Y - 56, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("DESTINATION", P4_BARGE_END_X - 37, P4_WATER_Y - 72);
+
+    // Barge & Tow Rope
+    const bargeX = P4_BARGE_START_X + (P4_BARGE_END_X - P4_BARGE_START_X) * state.bargeProgress;
+    const bargeY = P4_WATER_Y - 4 + Math.sin(state.pulse * 0.9) * 3;
+
+    ctx.strokeStyle = matched ? "#d97706" : "rgba(148, 163, 184, 0.35)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(P5_RATCHET.x + 28, P5_RATCHET.y);
+    ctx.lineTo(bargeX - 48, bargeY - 10);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(bargeX, bargeY);
+    ctx.beginPath();
+    ctx.moveTo(-55, -14);
+    ctx.lineTo(55, -14);
+    ctx.lineTo(42, 16);
+    ctx.lineTo(-42, 16);
+    ctx.closePath();
+    ctx.fillStyle = "#334155";
+    ctx.fill();
+    ctx.strokeStyle = state.activated ? "#34d399" : "#94a3b8";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = "#e879f9";
+    ctx.fillRect(-20, -34, 40, 20);
+    ctx.strokeRect(-20, -34, 40, 20);
+    ctx.restore();
+
+    // Clutch link between Color Capstan & Ratchet
+    ctx.strokeStyle = matched ? "#e879f9" : "#334155";
+    ctx.lineWidth = matched ? 6 : 3;
+    ctx.beginPath();
+    ctx.moveTo(P5_COLOR_CAPSTAN.x, P5_COLOR_CAPSTAN.y + P5_COLOR_CAPSTAN.radius);
+    ctx.lineTo(P5_RATCHET.x, P5_RATCHET.y - P5_RATCHET.radius);
+    ctx.stroke();
+
+    // Top: Color Capstan
+    ctx.save();
+    ctx.translate(P5_COLOR_CAPSTAN.x, P5_COLOR_CAPSTAN.y);
+    const activePigment = PIGMENTS[getActivePigmentIndex(state.p5ColorAngle)];
+    ctx.beginPath();
+    ctx.arc(0, 0, P5_COLOR_CAPSTAN.radius + 10, 0, Math.PI * 2);
+    ctx.strokeStyle = matched ? "#e879f9" : state.p5Selected === 0 ? "#38bdf8" : "rgba(148,163,184,0.2)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(state.p5ColorAngle);
+    for (let i = 0; i < 3; i++) {
+      const a0 = (i * Math.PI * 2) / 3 - Math.PI / 3;
+      const a1 = ((i + 1) * Math.PI * 2) / 3 - Math.PI / 3;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, P5_COLOR_CAPSTAN.radius, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(25, 33, 44, 0.9)";
+      ctx.fill();
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      const mid = (a0 + a1) / 2;
+      ctx.beginPath();
+      ctx.arc(Math.cos(mid) * (P5_COLOR_CAPSTAN.radius - 18), Math.sin(mid) * (P5_COLOR_CAPSTAN.radius - 18), 10, 0, Math.PI * 2);
+      ctx.fillStyle = PIGMENTS[i].hex;
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, P5_COLOR_CAPSTAN.hubRadius, 0, Math.PI * 2);
+    ctx.fillStyle = matched ? "#e879f9" : "#1e293b";
+    ctx.fill();
+    ctx.strokeStyle = activePigment.hex;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = matched ? "#0f172a" : "#f8fafc";
+    ctx.font = "700 9px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(matched ? "UNLOCKED" : "MAGENTA", 0, 0);
+    ctx.restore();
+
+    // Bottom: Ratchet Winch
+    ctx.save();
+    ctx.translate(P5_RATCHET.x, P5_RATCHET.y);
+    ctx.beginPath();
+    ctx.arc(0, 0, P5_RATCHET.radius + 10, 0, Math.PI * 2);
+    ctx.strokeStyle = state.p5Selected === 1 ? "#38bdf8" : "rgba(148,163,184,0.2)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(state.p5RatchetAngle);
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const a0 = (i / 12) * Math.PI * 2;
+      const a1 = ((i + 0.65) / 12) * Math.PI * 2;
+      const rIn = P5_RATCHET.radius - 8;
+      const rOut = P5_RATCHET.radius + 6;
+      if (i === 0) ctx.moveTo(Math.cos(a0) * rIn, Math.sin(a0) * rIn);
+      else ctx.lineTo(Math.cos(a0) * rIn, Math.sin(a0) * rIn);
+      ctx.lineTo(Math.cos(a1) * rOut, Math.sin(a1) * rOut);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "#1e293b";
+    ctx.fill();
+    ctx.strokeStyle = matched ? "#fbbf24" : "#475569";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, P5_RATCHET.hubRadius, 0, Math.PI * 2);
+    ctx.fillStyle = state.activated ? "#10b981" : "#0f172a";
+    ctx.fill();
+    ctx.strokeStyle = matched ? "#fbbf24" : "#475569";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 10px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(matched ? Math.round(state.bargeProgress * 100) + "%" : "LOCKED", 0, 0);
+    ctx.restore();
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -1199,8 +1491,10 @@
       drawRatchet();
     } else if (currentPhase === 3) {
       drawPhase3();
-    } else {
+    } else if (currentPhase === 4) {
       drawPhase4();
+    } else {
+      drawPhase5();
     }
 
     requestAnimationFrame(loop);
