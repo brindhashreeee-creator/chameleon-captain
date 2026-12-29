@@ -17,6 +17,7 @@
   const tabPhase12 = document.getElementById("tab-phase-12");
   const tabPhase13 = document.getElementById("tab-phase-13");
   const tabPhase14 = document.getElementById("tab-phase-14");
+  const tabPhase15 = document.getElementById("tab-phase-15");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -188,6 +189,7 @@
     tabPhase12.classList.toggle("active", phase === 12);
     tabPhase13.classList.toggle("active", phase === 13);
     tabPhase14.classList.toggle("active", phase === 14);
+    tabPhase15.classList.toggle("active", phase === 15);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -215,7 +217,9 @@
         ? "Silent Operation"
         : phase === 13
         ? "Patrol Timing"
-        : "Multiple Mechanisms";
+        : phase === 14
+        ? "Multiple Mechanisms"
+        : "Silent Barge Challenge";
     resetPhase();
   }
 
@@ -480,6 +484,17 @@
           ? 'Charge <strong>Capstan A</strong> while avoiding the patrolling sentry!'
           : 'Capstan A locked! Now charge <strong>Capstan B</strong> while avoiding the sentry.';
     }
+
+    if (currentPhase === 15) {
+      if (state.activated) {
+        stepPill.textContent = "LEVEL 3 COMPLETE";
+        tutorialText.innerHTML = "Barge hauled silently through the central walkway!";
+        return;
+      }
+      stepPill.textContent = "SILENT BARGE";
+      tutorialText.innerHTML =
+        'Haul the barge <strong>Clockwise</strong> gently when sentries are away. Avoid both <strong>Patrols</strong> and <strong>Loud Noise</strong>!';
+    }
   }
 
   function tryActivate() {
@@ -717,6 +732,35 @@
       }
     }
 
+    if (currentPhase === 15 && Math.abs(delta) > 0.002 && !state.activated) {
+      const speed = Math.abs(state.angularVelocity);
+      state.noiseLevel = Math.min(1, state.noiseLevel + speed * 0.042);
+      const s1x = 520 + Math.sin(state.pulse * 0.55) * 200;
+      const s2x = 520 - Math.sin(state.pulse * 0.42) * 200;
+      const heard = s1x < 400 || s2x < 400 || state.noiseLevel > 0.82;
+      if (heard) {
+        state.sentryAlert = 1;
+        state.bargeProgress = Math.max(0, state.bargeProgress - Math.abs(delta) * 0.14);
+        playActivate(false);
+      } else if (delta > 0) {
+        state.bargeProgress = Math.min(1, state.bargeProgress + delta * 0.075);
+        if (state.bargeProgress >= 0.98) {
+          state.bargeProgress = 1;
+          state.activated = true;
+          playActivate(true);
+          updateTutorialUI();
+          setTimeout(() => {
+            showCompletion(
+              "LEVEL 3 COMPLETE",
+              "Silent Barge Challenge Complete",
+              "You hauled the barge silently through the central walkway without alerting the sentries!",
+              false
+            );
+          }, 650);
+        }
+      }
+    }
+
     if (currentPhase === 13 && Math.abs(delta) > 0.002 && !state.activated) {
       // Sentry patrols between P1 (340), P2 (540), P3 (740)
       const sx = 540 + Math.sin(state.pulse * 0.5) * 200;
@@ -900,6 +944,7 @@
   tabPhase12.addEventListener("click", () => setPhase(12));
   tabPhase13.addEventListener("click", () => setPhase(13));
   tabPhase14.addEventListener("click", () => setPhase(14));
+  tabPhase15.addEventListener("click", () => setPhase(15));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -2318,6 +2363,11 @@
     ctx.fillText(state.sentryAlert > 0.1 ? "!" : "S", sx, 149);
   }
 
+  function drawPhase15() {
+    drawPhase4();
+    drawPhase12();
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -2358,8 +2408,10 @@
       drawPhase12();
     } else if (currentPhase === 13) {
       drawPhase13();
-    } else {
+    } else if (currentPhase === 14) {
       drawPhase14();
+    } else {
+      drawPhase15();
     }
 
     requestAnimationFrame(loop);
