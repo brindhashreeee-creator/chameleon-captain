@@ -21,6 +21,7 @@
   const tabPhase16 = document.getElementById("tab-phase-16");
   const tabPhase17 = document.getElementById("tab-phase-17");
   const tabPhase18 = document.getElementById("tab-phase-18");
+  const tabPhase19 = document.getElementById("tab-phase-19");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -196,6 +197,7 @@
     tabPhase16.classList.toggle("active", phase === 16);
     tabPhase17.classList.toggle("active", phase === 17);
     tabPhase18.classList.toggle("active", phase === 18);
+    tabPhase19.classList.toggle("active", phase === 19);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -231,7 +233,9 @@
         ? "Predator Introduction"
         : phase === 17
         ? "Detection Zones"
-        : "Rapid Repositioning";
+        : phase === 18
+        ? "Rapid Repositioning"
+        : "Combined Threat";
     resetPhase();
   }
 
@@ -540,6 +544,17 @@
       tutorialText.innerHTML =
         'The <strong>Capstan</strong> moves along the track! Rotate it when it is <strong>outside</strong> the predator\'s shifting zone.';
     }
+
+    if (currentPhase === 19) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "All combined threats overcome! Barge moored.";
+        return;
+      }
+      stepPill.textContent = "COMBINED THREAT";
+      tutorialText.innerHTML =
+        'Overcome <strong>Currents</strong> while avoiding the <strong>Sentry</strong> and <strong>Predator Eyes</strong>!';
+    }
   }
 
   function tryActivate() {
@@ -782,6 +797,32 @@
               "VINE NETWORK ALIGNED",
               "Phase 2 Complete",
               "You've learned how clockwise and counter-clockwise ratchet rotation shifts growth across the connected vine network.",
+              false
+            );
+          }, 650);
+        }
+      }
+    }
+
+    if (currentPhase === 19 && Math.abs(delta) > 0.002 && !state.activated) {
+      const sx = 540 + Math.sin(state.pulse * 0.5) * 200;
+      const predActive = Math.sin(state.pulse * 0.65) > 0.35;
+      if (sx < 395 || predActive) {
+        state.sentryAlert = 1;
+        state.bargeProgress = Math.max(0, state.bargeProgress - Math.abs(delta) * 0.14);
+        playActivate(false);
+      } else if (delta > 0) {
+        state.bargeProgress = Math.min(1, state.bargeProgress + delta * 0.08);
+        if (state.bargeProgress >= 0.98) {
+          state.bargeProgress = 1;
+          state.activated = true;
+          playActivate(true);
+          updateTutorialUI();
+          setTimeout(() => {
+            showCompletion(
+              "THREATS OVERCOME",
+              "Phase 19 Complete",
+              "You coordinated your pulls against shifting currents, sentry patrols, and camouflage predators!",
               false
             );
           }, 650);
@@ -1085,6 +1126,7 @@
   tabPhase16.addEventListener("click", () => setPhase(16));
   tabPhase17.addEventListener("click", () => setPhase(17));
   tabPhase18.addEventListener("click", () => setPhase(18));
+  tabPhase19.addEventListener("click", () => setPhase(19));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -1183,8 +1225,8 @@
         state.angularVelocity *= Math.pow(0.06, dt);
       }
 
-      if (currentPhase === 6 || currentPhase === 10) {
-        const base = currentPhase === 10 ? 0.085 : 0.055;
+      if (currentPhase === 6 || currentPhase === 10 || currentPhase === 19) {
+        const base = currentPhase === 10 ? 0.085 : currentPhase === 19 ? 0.045 : 0.055;
         const currentStrength = base + 0.045 * Math.sin(state.pulse * 0.55);
         state.bargeProgress = Math.max(0, state.bargeProgress - currentStrength * dt);
       }
@@ -2716,6 +2758,35 @@
     ctx.restore();
   }
 
+  function drawPhase19() {
+    drawPhase13();
+
+    // Camouflage Predator Eyes in upper-right canopy
+    const predActive = Math.sin(state.pulse * 0.65) > 0.35;
+    const px = 720;
+    const py = 120;
+    if (predActive) {
+      ctx.fillStyle = state.sentryAlert > 0.1 ? "rgba(239, 68, 68, 0.25)" : "rgba(251, 191, 36, 0.16)";
+      ctx.beginPath();
+      ctx.arc(px, py, 90, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = state.sentryAlert > 0.1 ? "#ef4444" : "#fde047";
+      ctx.beginPath();
+      ctx.arc(px - 10, py, 5, 0, Math.PI * 2);
+      ctx.arc(px + 10, py, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = "#15803d";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(px - 14, py);
+      ctx.lineTo(px - 4, py);
+      ctx.moveTo(px + 4, py);
+      ctx.lineTo(px + 14, py);
+      ctx.stroke();
+    }
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -2764,8 +2835,10 @@
       drawPhase16();
     } else if (currentPhase === 17) {
       drawPhase17();
-    } else {
+    } else if (currentPhase === 18) {
       drawPhase18();
+    } else {
+      drawPhase19();
     }
 
     requestAnimationFrame(loop);
