@@ -9,6 +9,7 @@
   const tabPhase4 = document.getElementById("tab-phase-4");
   const tabPhase5 = document.getElementById("tab-phase-5");
   const tabPhase6 = document.getElementById("tab-phase-6");
+  const tabPhase7 = document.getElementById("tab-phase-7");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -49,6 +50,12 @@
   // Phase 5 constants
   const P5_COLOR_CAPSTAN = { x: 145, y: 180, radius: 66, hubRadius: 22, targetIdx: 1 }; // MAGENTA
   const P5_RATCHET = { x: 145, y: 405, radius: 74, hubRadius: 24 };
+
+  // Phase 7 constants
+  const P7_CAPSTANS = [
+    { x: 210, y: 295, radius: 76, hubRadius: 26, color: "#22d3ee", label: "CAPSTAN A" },
+    { x: 455, y: 295, radius: 76, hubRadius: 26, color: "#fbbf24", label: "CAPSTAN B" },
+  ];
 
   let soundEnabled = true;
   let audioCtx = null;
@@ -142,6 +149,14 @@
     p5Selected: 0, // 0 = color capstan, 1 = ratchet
     p5DraggingIdx: -1,
     p5LastDetents: [0, 0],
+
+    // Phase 7 specific
+    p7Angles: [0, 0],
+    p7Velocities: [0, 0],
+    p7Charges: [0, 0], // 0..1
+    p7Selected: 0,
+    p7DraggingIdx: -1,
+    p7LastDetents: [0, 0],
   };
 
   function setPhase(phase) {
@@ -152,6 +167,7 @@
     tabPhase4.classList.toggle("active", phase === 4);
     tabPhase5.classList.toggle("active", phase === 5);
     tabPhase6.classList.toggle("active", phase === 6);
+    tabPhase7.classList.toggle("active", phase === 7);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -163,7 +179,9 @@
         ? "Barge Movement"
         : phase === 5
         ? "First Challenge"
-        : "Moving Currents";
+        : phase === 6
+        ? "Moving Currents"
+        : "Double Capstans";
     resetPhase();
   }
 
@@ -195,6 +213,12 @@
     state.p5Selected = 0;
     state.p5DraggingIdx = -1;
     state.p5LastDetents = [0, 0];
+    state.p7Angles = [0, 0];
+    state.p7Velocities = [0, 0];
+    state.p7Charges = [0, 0];
+    state.p7Selected = 0;
+    state.p7DraggingIdx = -1;
+    state.p7LastDetents = [0, 0];
     completionOverlay.classList.add("hidden");
     updateTutorialUI();
   }
@@ -317,6 +341,23 @@
       tutorialText.innerHTML =
         'Shifting currents push the barge back! Keep rotating the Capstan <strong>Clockwise</strong> (<kbd>D</kbd> / <kbd>→</kbd> or drag CW) to overcome the current.';
     }
+
+    if (currentPhase === 7) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Both capstans engaged in sequence! Dual-Lock Gate open.";
+        return;
+      }
+      if (state.p7Charges[0] < 1) {
+        stepPill.textContent = "STEP 1 / 2";
+        tutorialText.innerHTML =
+          'Rotate <strong>Capstan A</strong> (left) clockwise to charge and lock it first.';
+      } else {
+        stepPill.textContent = "STEP 2 / 2";
+        tutorialText.innerHTML =
+          'Capstan A locked! Now rotate <strong>Capstan B</strong> (right) clockwise to open the gate.';
+      }
+    }
   }
 
   function tryActivate() {
@@ -371,6 +412,22 @@
 
   canvas.addEventListener("pointerdown", (e) => {
     const pos = getCanvasPos(e);
+    if (currentPhase === 7) {
+      for (let i = 0; i < P7_CAPSTANS.length; i++) {
+        const w = P7_CAPSTANS[i];
+        const dx = pos.x - w.x;
+        const dy = pos.y - w.y;
+        if (Math.hypot(dx, dy) <= w.radius + 26 && !state.activated) {
+          state.p7Selected = i;
+          state.p7DraggingIdx = i;
+          state.lastPointerAngle = Math.atan2(dy, dx);
+          canvas.classList.add("dragging");
+          canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+      return;
+    }
     if (currentPhase === 5) {
       const wheels = [P5_COLOR_CAPSTAN, P5_RATCHET];
       for (let i = 0; i < wheels.length; i++) {
@@ -432,6 +489,22 @@
   canvas.addEventListener("pointermove", (e) => {
     if (state.activated) return;
     const pos = getCanvasPos(e);
+
+    if (currentPhase === 7 && state.p7DraggingIdx !== -1) {
+      const idx = state.p7DraggingIdx;
+      const w = P7_CAPSTANS[idx];
+      const dx = pos.x - w.x;
+      const dy = pos.y - w.y;
+      const currentAngle = Math.atan2(dy, dx);
+      let delta = currentAngle - state.lastPointerAngle;
+      if (delta > Math.PI) delta -= Math.PI * 2;
+      if (delta < -Math.PI) delta += Math.PI * 2;
+      state.p7Angles[idx] += delta;
+      state.p7Velocities[idx] = delta * 12;
+      applyP7Delta(idx, delta);
+      state.lastPointerAngle = currentAngle;
+      return;
+    }
 
     if (currentPhase === 5 && state.p5DraggingIdx !== -1) {
       const w = state.p5DraggingIdx === 0 ? P5_COLOR_CAPSTAN : P5_RATCHET;
@@ -545,6 +618,7 @@
     state.dragging = false;
     state.p3DraggingIdx = -1;
     state.p5DraggingIdx = -1;
+    state.p7DraggingIdx = -1;
     canvas.classList.remove("dragging");
   }
 
@@ -576,6 +650,7 @@
   tabPhase4.addEventListener("click", () => setPhase(4));
   tabPhase5.addEventListener("click", () => setPhase(5));
   tabPhase6.addEventListener("click", () => setPhase(6));
+  tabPhase7.addEventListener("click", () => setPhase(7));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -590,6 +665,26 @@
 
     if (!state.activated) {
       const accel = 7.5;
+      if (currentPhase === 7) {
+        const idx = state.p7Selected;
+        if (state.keys.left) state.p7Velocities[idx] -= accel * dt;
+        if (state.keys.right) state.p7Velocities[idx] += accel * dt;
+        for (let i = 0; i < 2; i++) {
+          if (state.p7DraggingIdx !== i) {
+            const d = state.p7Velocities[i] * dt;
+            state.p7Angles[i] += d;
+            state.p7Velocities[i] *= Math.pow(0.06, dt);
+            applyP7Delta(i, d);
+          }
+          const det = Math.round((state.p7Angles[i] / (Math.PI * 2)) * 12);
+          if (det !== state.p7LastDetents[i]) {
+            state.p7LastDetents[i] = det;
+            playTick(440 + i * 110);
+          }
+        }
+        return;
+      }
+
       if (currentPhase === 5) {
         if (state.keys.left) {
           if (state.p5Selected === 0) state.p5ColorVel -= accel * dt;
@@ -1527,6 +1622,131 @@
     ctx.restore();
   }
 
+  function applyP7Delta(idx, delta) {
+    if (state.activated || Math.abs(delta) <= 0.001) return;
+    if (idx === 1 && state.p7Charges[0] < 1) return; // Must complete A before B
+    if (delta > 0) {
+      state.p7Charges[idx] = Math.min(1, state.p7Charges[idx] + delta * 0.14);
+      if (idx === 0 && state.p7Charges[0] >= 1) {
+        updateTutorialUI();
+      }
+      if (idx === 1 && state.p7Charges[1] >= 1 && !state.activated) {
+        state.activated = true;
+        playActivate(true);
+        updateTutorialUI();
+        setTimeout(() => {
+          showCompletion(
+            "SEQUENCE COMPLETE",
+            "Phase 7 Complete",
+            "You operated both interconnected capstans in the correct sequence to unlock the Dual-Lock Gate.",
+            false
+          );
+        }, 650);
+      }
+    }
+  }
+
+  // --- PHASE 7 RENDERING ---
+  function drawPhase7() {
+    const aDone = state.p7Charges[0] >= 1;
+
+    // Interconnect chain between Capstan A and Capstan B
+    ctx.strokeStyle = aDone ? "#22d3ee" : "#334155";
+    ctx.lineWidth = aDone ? 8 : 5;
+    ctx.beginPath();
+    ctx.moveTo(P7_CAPSTANS[0].x + P7_CAPSTANS[0].radius, P7_CAPSTANS[0].y);
+    ctx.lineTo(P7_CAPSTANS[1].x - P7_CAPSTANS[1].radius, P7_CAPSTANS[1].y);
+    ctx.stroke();
+
+    // Conduit from Capstan B to Dual-Lock Gate
+    ctx.strokeStyle = state.activated ? "#34d399" : "#334155";
+    ctx.lineWidth = state.activated ? 8 : 5;
+    ctx.beginPath();
+    ctx.moveTo(P7_CAPSTANS[1].x + P7_CAPSTANS[1].radius, P7_CAPSTANS[1].y);
+    ctx.lineTo(720, 295);
+    ctx.stroke();
+
+    // Dual-Lock Gate
+    ctx.save();
+    ctx.translate(740, 295);
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(-35, -75, 70, 150);
+    ctx.strokeStyle = state.activated ? "#34d399" : "#475569";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(-35, -75, 70, 150);
+    ctx.fillStyle = state.activated ? "#34d399" : "#fbbf24";
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(state.activated ? "GATE OPEN" : "LOCKED", 0, 4);
+    ctx.restore();
+
+    // Draw Capstan A and Capstan B
+    P7_CAPSTANS.forEach((cap, idx) => {
+      const charge = state.p7Charges[idx];
+      const locked = idx === 1 && !aDone;
+      const isSelected = state.p7Selected === idx;
+
+      ctx.save();
+      ctx.translate(cap.x, cap.y);
+
+      // Charge arc
+      ctx.beginPath();
+      ctx.arc(0, 0, cap.radius + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge);
+      ctx.strokeStyle = cap.color;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+
+      if (isSelected && !locked) {
+        ctx.beginPath();
+        ctx.arc(0, 0, cap.radius + 20, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      ctx.save();
+      ctx.rotate(state.p7Angles[idx]);
+      ctx.beginPath();
+      ctx.arc(0, 0, cap.radius, 0, Math.PI * 2);
+      ctx.fillStyle = "#1e293b";
+      ctx.fill();
+      ctx.strokeStyle = locked ? "#475569" : cap.color;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * (cap.radius + 12), Math.sin(a) * (cap.radius + 12));
+        ctx.strokeStyle = locked ? "#475569" : "#94a3b8";
+        ctx.lineWidth = 6;
+        ctx.lineCap = "round";
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, cap.hubRadius, 0, Math.PI * 2);
+      ctx.fillStyle = charge >= 1 ? cap.color : "#0f172a";
+      ctx.fill();
+      ctx.strokeStyle = locked ? "#475569" : cap.color;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = charge >= 1 ? "#0f172a" : "#f8fafc";
+      ctx.font = "700 10px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(locked ? "LOCKED" : Math.round(charge * 100) + "%", 0, 0);
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "700 11px Segoe UI, sans-serif";
+      ctx.fillText(cap.label, 0, cap.radius + 32);
+      ctx.restore();
+    });
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -1551,8 +1771,10 @@
       drawPhase4();
     } else if (currentPhase === 5) {
       drawPhase5();
-    } else {
+    } else if (currentPhase === 6) {
       drawPhase6();
+    } else {
+      drawPhase7();
     }
 
     requestAnimationFrame(loop);
