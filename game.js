@@ -14,6 +14,7 @@
   const tabPhase9 = document.getElementById("tab-phase-9");
   const tabPhase10 = document.getElementById("tab-phase-10");
   const tabPhase11 = document.getElementById("tab-phase-11");
+  const tabPhase12 = document.getElementById("tab-phase-12");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -164,8 +165,9 @@
     // Phase 8/9 specific
     bargeLane: 0, // 0 = upper lane, 1 = lower lane
 
-    // Phase 11 specific
+    // Phase 11/12 specific
     sentryAlert: 0,
+    noiseLevel: 0,
   };
 
   function setPhase(phase) {
@@ -181,6 +183,7 @@
     tabPhase9.classList.toggle("active", phase === 9);
     tabPhase10.classList.toggle("active", phase === 10);
     tabPhase11.classList.toggle("active", phase === 11);
+    tabPhase12.classList.toggle("active", phase === 12);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -202,7 +205,9 @@
         ? "Jungle Obstacles"
         : phase === 10
         ? "Heavy Barge"
-        : "Sentry Introduction";
+        : phase === 11
+        ? "Sentry Introduction"
+        : "Silent Operation";
     resetPhase();
   }
 
@@ -242,6 +247,7 @@
     state.p7LastDetents = [0, 0];
     state.bargeLane = 0;
     state.sentryAlert = 0;
+    state.noiseLevel = 0;
     completionOverlay.classList.add("hidden");
     updateTutorialUI();
   }
@@ -431,6 +437,17 @@
       tutorialText.innerHTML =
         'Observe the <strong>Sentries</strong> on the central walkway. Rotate the Capstan <strong>only when they are far away</strong>!';
     }
+
+    if (currentPhase === 12) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Mechanism operated silently!";
+        return;
+      }
+      stepPill.textContent = "SILENT OPERATION";
+      tutorialText.innerHTML =
+        'Rotate the Capstan <strong>slowly and carefully</strong>! Rotating too fast spikes the <strong>Noise Meter</strong> and alerts the sentry.';
+    }
   }
 
   function tryActivate() {
@@ -483,8 +500,9 @@
       // Phase 8/9 specific
     bargeLane: 0, // 0 = upper lane, 1 = lower lane
 
-    // Phase 11 specific
+    // Phase 11/12 specific
     sentryAlert: 0,
+    noiseLevel: 0,
   };
   }
 
@@ -667,6 +685,32 @@
       }
     }
 
+    if (currentPhase === 12 && Math.abs(delta) > 0.001 && !state.activated) {
+      const speed = Math.abs(state.angularVelocity);
+      state.noiseLevel = Math.min(1, state.noiseLevel + speed * 0.045);
+      if (state.noiseLevel > 0.8) {
+        state.sentryAlert = 1;
+        state.bargeProgress = Math.max(0, state.bargeProgress - Math.abs(delta) * 0.2);
+        playActivate(false);
+      } else {
+        state.bargeProgress = Math.min(1, state.bargeProgress + Math.abs(delta) * 0.1);
+        if (state.bargeProgress >= 0.98) {
+          state.bargeProgress = 1;
+          state.activated = true;
+          playActivate(true);
+          updateTutorialUI();
+          setTimeout(() => {
+            showCompletion(
+              "SILENT OPERATION",
+              "Phase 12 Complete",
+              "You controlled your rotation speed to keep noise below the sentry's threshold.",
+              false
+            );
+          }, 650);
+        }
+      }
+    }
+
     if (currentPhase === 11 && Math.abs(delta) > 0.002 && !state.activated) {
       // Check if either sentry is within hearing range of the capstan
       const s1x = 520 + Math.sin(state.pulse * 0.55) * 210;
@@ -795,6 +839,7 @@
   tabPhase9.addEventListener("click", () => setPhase(9));
   tabPhase10.addEventListener("click", () => setPhase(10));
   tabPhase11.addEventListener("click", () => setPhase(11));
+  tabPhase12.addEventListener("click", () => setPhase(12));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -807,6 +852,7 @@
     state.pulse += dt * 3;
     state.hubPress = Math.max(0, state.hubPress - dt * 4);
     state.sentryAlert = Math.max(0, state.sentryAlert - dt * 1.5);
+    state.noiseLevel = Math.max(0, state.noiseLevel - dt * 0.65);
 
     if (!state.activated) {
       const accel = 7.5;
@@ -2107,6 +2153,26 @@
     ctx.restore();
   }
 
+  function drawPhase12() {
+    drawPhase11();
+
+    // Noise Meter above Capstan
+    const mx = P4_CAPSTAN.x - 70;
+    const my = P4_CAPSTAN.y - P4_CAPSTAN.radius - 46;
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(mx, my, 140, 14);
+    ctx.fillStyle = state.noiseLevel > 0.8 ? "#ef4444" : state.noiseLevel > 0.5 ? "#fbbf24" : "#34d399";
+    ctx.fillRect(mx + 2, my + 2, 136 * state.noiseLevel, 10);
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(mx, my, 140, 14);
+
+    ctx.fillStyle = state.noiseLevel > 0.8 ? "#f87171" : "#e2e8f0";
+    ctx.font = "700 10px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(state.noiseLevel > 0.8 ? "TOO LOUD!" : "NOISE METER", P4_CAPSTAN.x, my - 6);
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -2141,8 +2207,10 @@
       drawPhase9();
     } else if (currentPhase === 10) {
       drawPhase10();
-    } else {
+    } else if (currentPhase === 11) {
       drawPhase11();
+    } else {
+      drawPhase12();
     }
 
     requestAnimationFrame(loop);
