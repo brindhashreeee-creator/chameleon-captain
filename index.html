@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phase 1 — Capstan Introduction</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hud-bar">
+      <div class="phase-badge">PHASE 01</div>
+      <h1 class="phase-title">Capstan Introduction</h1>
+      <div class="hud-controls">
+        <button id="sound-toggle" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+        <button id="reset-btn" class="icon-btn" title="Reset Phase" aria-label="Reset Phase">↺</button>
+      </div>
+    </header>
+
+    <main class="stage-container">
+      <canvas id="game-canvas" width="900" height="560"></canvas>
+
+      <div id="tutorial-banner" class="tutorial-banner">
+        <span id="step-pill" class="step-pill">STEP 1 / 2</span>
+        <p id="tutorial-text">Rotate the Capstan: drag the wheel or press <kbd>A</kbd> / <kbd>D</kbd> (or <kbd>←</kbd> / <kbd>→</kbd>).</p>
+      </div>
+
+      <div id="completion-overlay" class="completion-overlay hidden">
+        <div class="completion-card">
+          <div class="completion-badge">MECHANISM ACTIVATED</div>
+          <h2>Phase 1 Complete</h2>
+          <p>You've mastered the basic pigment-shift capstan controls: rotating to shift pigments and engaging the hub to activate the mechanism.</p>
+          <button id="replay-btn" class="primary-btn">Replay Phase 1</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="controls-legend">
+      <span><kbd>Drag</kbd> or <kbd>A</kbd>/<kbd>D</kbd> Rotate Capstan</span>
+      <span><kbd>Click Hub</kbd> or <kbd>Space</kbd> Activate Mechanism</span>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
