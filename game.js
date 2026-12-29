@@ -12,6 +12,7 @@
   const tabPhase7 = document.getElementById("tab-phase-7");
   const tabPhase8 = document.getElementById("tab-phase-8");
   const tabPhase9 = document.getElementById("tab-phase-9");
+  const tabPhase10 = document.getElementById("tab-phase-10");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -174,6 +175,7 @@
     tabPhase7.classList.toggle("active", phase === 7);
     tabPhase8.classList.toggle("active", phase === 8);
     tabPhase9.classList.toggle("active", phase === 9);
+    tabPhase10.classList.toggle("active", phase === 10);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -191,7 +193,9 @@
         ? "Double Capstans"
         : phase === 8
         ? "Direction Control"
-        : "Jungle Obstacles";
+        : phase === 9
+        ? "Jungle Obstacles"
+        : "Heavy Barge";
     resetPhase();
   }
 
@@ -396,6 +400,17 @@
       stepPill.textContent = "STEER VINES";
       tutorialText.innerHTML =
         'Rotate the Vine Ratchet <strong>CW</strong> (Upper Lane) or <strong>CCW</strong> (Lower Lane) to steer the barge around floating obstacles.';
+    }
+
+    if (currentPhase === 10) {
+      if (state.activated) {
+        stepPill.textContent = "LEVEL 2 COMPLETE";
+        tutorialText.innerHTML = "Heavy barge moored against the strong currents!";
+        return;
+      }
+      stepPill.textContent = "HEAVY HAUL";
+      tutorialText.innerHTML =
+        'Strong currents! Rotate the Capstan <strong>Clockwise</strong> (<kbd>D</kbd> / <kbd>→</kbd> or drag CW) steadily to haul the Heavy Barge.';
     }
   }
 
@@ -661,11 +676,12 @@
       }
     }
 
-    if ((currentPhase === 4 || currentPhase === 6) && Math.abs(delta) > 0.001) {
+    if ((currentPhase === 4 || currentPhase === 6 || currentPhase === 10) && Math.abs(delta) > 0.001) {
       // Clockwise (delta > 0) reels in the rope and pulls the barge
+      const pullRate = currentPhase === 10 ? 0.048 : 0.065;
       state.bargeProgress = Math.max(
         0,
-        Math.min(1, state.bargeProgress + delta * 0.065)
+        Math.min(1, state.bargeProgress + delta * pullRate)
       );
       if (state.bargeProgress >= 0.98 && !state.activated) {
         state.bargeProgress = 1;
@@ -674,9 +690,11 @@
         updateTutorialUI();
         setTimeout(() => {
           showCompletion(
-            currentPhase === 4 ? "BARGE MOORED" : "CURRENTS OVERCOME",
-            currentPhase === 4 ? "Phase 4 Complete" : "Phase 6 Complete",
-            currentPhase === 4
+            currentPhase === 10 ? "LEVEL 2 COMPLETE" : currentPhase === 4 ? "BARGE MOORED" : "CURRENTS OVERCOME",
+            currentPhase === 10 ? "Phase 10 Complete" : currentPhase === 4 ? "Phase 4 Complete" : "Phase 6 Complete",
+            currentPhase === 10
+              ? "You hauled the heavy barge against the stronger currents and completed Level 2!"
+              : currentPhase === 4
               ? "You operated the dockside capstan to reel in the tow rope and pull the barge safely across the calm water."
               : "You adjusted the capstan to overcome the shifting water currents and moored the barge!",
             false
@@ -725,6 +743,7 @@
   tabPhase7.addEventListener("click", () => setPhase(7));
   tabPhase8.addEventListener("click", () => setPhase(8));
   tabPhase9.addEventListener("click", () => setPhase(9));
+  tabPhase10.addEventListener("click", () => setPhase(10));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -821,9 +840,9 @@
         state.angularVelocity *= Math.pow(0.06, dt);
       }
 
-      if (currentPhase === 6) {
-        // Shifting current pushes barge backward (0.04 to 0.11 per sec)
-        const currentStrength = 0.055 + 0.045 * Math.sin(state.pulse * 0.55);
+      if (currentPhase === 6 || currentPhase === 10) {
+        const base = currentPhase === 10 ? 0.085 : 0.055;
+        const currentStrength = base + 0.045 * Math.sin(state.pulse * 0.55);
         state.bargeProgress = Math.max(0, state.bargeProgress - currentStrength * dt);
       }
 
@@ -1956,6 +1975,14 @@
     );
   }
 
+  function drawPhase10() {
+    drawPhase6();
+    ctx.fillStyle = "#f59e0b";
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("HEAVY BARGE — STRONG CURRENT", 560, 120);
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -1986,8 +2013,10 @@
       drawPhase7();
     } else if (currentPhase === 8) {
       drawPhase8();
-    } else {
+    } else if (currentPhase === 9) {
       drawPhase9();
+    } else {
+      drawPhase10();
     }
 
     requestAnimationFrame(loop);
