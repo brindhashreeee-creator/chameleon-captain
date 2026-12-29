@@ -24,6 +24,7 @@
   const tabPhase19 = document.getElementById("tab-phase-19");
   const tabPhase20 = document.getElementById("tab-phase-20");
   const tabPhase21 = document.getElementById("tab-phase-21");
+  const tabPhase22 = document.getElementById("tab-phase-22");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -191,6 +192,8 @@
     p21Charges: [0, 0, 0, 0],
     p21Selected: 0,
     p21DraggingIdx: -1,
+    // Phase 22 specific
+    p22Step: 0, // 0, 1, 2
   };
 
   function setPhase(phase) {
@@ -216,6 +219,7 @@
     tabPhase19.classList.toggle("active", phase === 19);
     tabPhase20.classList.toggle("active", phase === 20);
     tabPhase21.classList.toggle("active", phase === 21);
+    tabPhase22.classList.toggle("active", phase === 22);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -257,7 +261,9 @@
         ? "Combined Threat"
         : phase === 20
         ? "Dangerous Passage"
-        : "Multi Node Network";
+        : phase === 21
+        ? "Multi Node Network"
+        : "Advanced Pigment Logics";
     resetPhase();
   }
 
@@ -303,6 +309,7 @@
     state.p21Charges = [0, 0, 0, 0];
     state.p21Selected = 0;
     state.p21DraggingIdx = -1;
+    state.p22Step = 0;
     completionOverlay.classList.add("hidden");
     updateTutorialUI();
   }
@@ -604,6 +611,22 @@
       stepPill.textContent = `NODE ${nextIdx + 1} / 4`;
       tutorialText.innerHTML = `Activate the interconnected nodes in sequence: rotate <strong>N${nextIdx + 1}</strong> clockwise to 100%.`;
     }
+
+    if (currentPhase === 22) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Final vine mechanism unlocked!";
+        return;
+      }
+      const seq = [
+        { color: "CYAN", dir: "CW ↻" },
+        { color: "MAGENTA", dir: "CCW ↺" },
+        { color: "AMBER", dir: "CW ↻" },
+      ];
+      const cur = seq[state.p22Step];
+      stepPill.textContent = `STEP ${state.p22Step + 1} / 3`;
+      tutorialText.innerHTML = `Rotate <strong>${cur.dir}</strong> to <strong>${cur.color}</strong>, then press <kbd>Space</kbd> or click Hub to lock.`;
+    }
   }
 
   function tryActivate() {
@@ -626,6 +649,34 @@
       } else {
         playActivate(false);
       }
+    } else if (currentPhase === 22) {
+      state.hubPress = 1;
+      const targets = [
+        { idx: 0, dir: 1 },
+        { idx: 1, dir: -1 },
+        { idx: 2, dir: 1 },
+      ];
+      const cur = targets[state.p22Step];
+      if (getActivePigmentIndex() === cur.idx && state.lastDirection === cur.dir) {
+        playActivate(true);
+        state.p22Step++;
+        if (state.p22Step >= 3) {
+          state.activated = true;
+          updateTutorialUI();
+          setTimeout(() => {
+            showCompletion(
+              "CHROMATIC LOGIC SOLVED",
+              "Phase 22 Complete",
+              "You combined pigment colors and ratchet directions to unlock the final vine mechanism!",
+              false
+            );
+          }, 650);
+        } else {
+          updateTutorialUI();
+        }
+      } else {
+        playActivate(false);
+      }
     } else if (currentPhase === 3) {
       state.hubPress = 1;
       if (isP3AllMatched()) {
@@ -640,6 +691,34 @@
             false
           );
         }, 700);
+      } else {
+        playActivate(false);
+      }
+    } else if (currentPhase === 22) {
+      state.hubPress = 1;
+      const targets = [
+        { idx: 0, dir: 1 },
+        { idx: 1, dir: -1 },
+        { idx: 2, dir: 1 },
+      ];
+      const cur = targets[state.p22Step];
+      if (getActivePigmentIndex() === cur.idx && state.lastDirection === cur.dir) {
+        playActivate(true);
+        state.p22Step++;
+        if (state.p22Step >= 3) {
+          state.activated = true;
+          updateTutorialUI();
+          setTimeout(() => {
+            showCompletion(
+              "CHROMATIC LOGIC SOLVED",
+              "Phase 22 Complete",
+              "You combined pigment colors and ratchet directions to unlock the final vine mechanism!",
+              false
+            );
+          }, 650);
+        } else {
+          updateTutorialUI();
+        }
       } else {
         playActivate(false);
       }
@@ -665,6 +744,8 @@
     p21Charges: [0, 0, 0, 0],
     p21Selected: 0,
     p21DraggingIdx: -1,
+    // Phase 22 specific
+    p22Step: 0, // 0, 1, 2
   };
   }
 
@@ -742,7 +823,7 @@
     }
 
     const wheel =
-      currentPhase === 1
+      currentPhase === 1 || currentPhase === 22
         ? CAPSTAN
         : currentPhase === 2
         ? RATCHET
@@ -753,7 +834,7 @@
     const dy = pos.y - wheel.y;
     const dist = Math.hypot(dx, dy);
 
-    if (currentPhase === 1 && dist <= wheel.hubRadius) {
+    if ((currentPhase === 1 || currentPhase === 22) && dist <= wheel.hubRadius) {
       tryActivate();
       return;
     }
@@ -889,6 +970,10 @@
           }, 650);
         }
       }
+    }
+
+    if (currentPhase === 22 && Math.abs(delta) > 0.001) {
+      state.lastDirection = delta > 0 ? 1 : -1;
     }
 
     if (currentPhase === 20 && Math.abs(delta) > 0.002 && !state.activated) {
@@ -1229,6 +1314,7 @@
   tabPhase19.addEventListener("click", () => setPhase(19));
   tabPhase20.addEventListener("click", () => setPhase(20));
   tabPhase21.addEventListener("click", () => setPhase(21));
+  tabPhase22.addEventListener("click", () => setPhase(22));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -3028,6 +3114,33 @@
     });
   }
 
+  function drawPhase22() {
+    const activePigment = PIGMENTS[getActivePigmentIndex()];
+    drawConduit(activePigment);
+    drawCapstan(activePigment);
+
+    // 3-Step Sequence Display on the right
+    const seq = [
+      { label: "1. CYAN (CW ↻)", color: "#22d3ee" },
+      { label: "2. MAGENTA (CCW ↺)", color: "#e879f9" },
+      { label: "3. AMBER (CW ↻)", color: "#fbbf24" },
+    ];
+    seq.forEach((s, i) => {
+      const y = 195 + i * 70;
+      const done = state.p22Step > i || state.activated;
+      const current = state.p22Step === i && !state.activated;
+      ctx.fillStyle = done ? s.color : "#1e293b";
+      ctx.fillRect(580, y, 220, 44);
+      ctx.strokeStyle = current ? "#38bdf8" : s.color;
+      ctx.lineWidth = current ? 3 : 2;
+      ctx.strokeRect(580, y, 220, 44);
+      ctx.fillStyle = done ? "#0f172a" : "#f8fafc";
+      ctx.font = "700 12px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(done ? "✓ " + s.label : s.label, 690, y + 26);
+    });
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -3082,8 +3195,10 @@
       drawPhase19();
     } else if (currentPhase === 20) {
       drawPhase20();
-    } else {
+    } else if (currentPhase === 21) {
       drawPhase21();
+    } else {
+      drawPhase22();
     }
 
     requestAnimationFrame(loop);
