@@ -15,6 +15,7 @@
   const tabPhase10 = document.getElementById("tab-phase-10");
   const tabPhase11 = document.getElementById("tab-phase-11");
   const tabPhase12 = document.getElementById("tab-phase-12");
+  const tabPhase13 = document.getElementById("tab-phase-13");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -184,6 +185,7 @@
     tabPhase10.classList.toggle("active", phase === 10);
     tabPhase11.classList.toggle("active", phase === 11);
     tabPhase12.classList.toggle("active", phase === 12);
+    tabPhase13.classList.toggle("active", phase === 13);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -207,7 +209,9 @@
         ? "Heavy Barge"
         : phase === 11
         ? "Sentry Introduction"
-        : "Silent Operation";
+        : phase === 12
+        ? "Silent Operation"
+        : "Patrol Timing";
     resetPhase();
   }
 
@@ -448,6 +452,17 @@
       tutorialText.innerHTML =
         'Rotate the Capstan <strong>slowly and carefully</strong>! Rotating too fast spikes the <strong>Noise Meter</strong> and alerts the sentry.';
     }
+
+    if (currentPhase === 13) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Barge moored with perfect patrol timing!";
+        return;
+      }
+      stepPill.textContent = "PATROL TIMING";
+      tutorialText.innerHTML =
+        'Sentries move between patrol points <strong>P1–P3</strong>. Pull the barge <strong>Clockwise</strong> when they are away from <strong>P1</strong>!';
+    }
   }
 
   function tryActivate() {
@@ -685,6 +700,32 @@
       }
     }
 
+    if (currentPhase === 13 && Math.abs(delta) > 0.002 && !state.activated) {
+      // Sentry patrols between P1 (340), P2 (540), P3 (740)
+      const sx = 540 + Math.sin(state.pulse * 0.5) * 200;
+      if (sx < 410) {
+        state.sentryAlert = 1;
+        state.bargeProgress = Math.max(0, state.bargeProgress - Math.abs(delta) * 0.12);
+        playActivate(false);
+      } else if (delta > 0) {
+        state.bargeProgress = Math.min(1, state.bargeProgress + delta * 0.075);
+        if (state.bargeProgress >= 0.98) {
+          state.bargeProgress = 1;
+          state.activated = true;
+          playActivate(true);
+          updateTutorialUI();
+          setTimeout(() => {
+            showCompletion(
+              "PATROL TIMING MASTERED",
+              "Phase 13 Complete",
+              "You timed your capstan pulls between sentry patrols to keep the barge progressing safely.",
+              false
+            );
+          }, 650);
+        }
+      }
+    }
+
     if (currentPhase === 12 && Math.abs(delta) > 0.001 && !state.activated) {
       const speed = Math.abs(state.angularVelocity);
       state.noiseLevel = Math.min(1, state.noiseLevel + speed * 0.045);
@@ -840,6 +881,7 @@
   tabPhase10.addEventListener("click", () => setPhase(10));
   tabPhase11.addEventListener("click", () => setPhase(11));
   tabPhase12.addEventListener("click", () => setPhase(12));
+  tabPhase13.addEventListener("click", () => setPhase(13));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -2173,6 +2215,49 @@
     ctx.fillText(state.noiseLevel > 0.8 ? "TOO LOUD!" : "NOISE METER", P4_CAPSTAN.x, my - 6);
   }
 
+  function drawPhase13() {
+    drawPhase4();
+
+    // Patrol Points P1, P2, P3 above the water
+    const points = [
+      { x: 340, label: "P1" },
+      { x: 540, label: "P2" },
+      { x: 740, label: "P3" },
+    ];
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(340, 185);
+    ctx.lineTo(740, 185);
+    ctx.stroke();
+
+    points.forEach((p) => {
+      ctx.beginPath();
+      ctx.arc(p.x, 185, 8, 0, Math.PI * 2);
+      ctx.fillStyle = "#1e293b";
+      ctx.fill();
+      ctx.strokeStyle = p.label === "P1" ? "#f87171" : "#64748b";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "700 10px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(p.label, p.x, 168);
+    });
+
+    // Patrolling Sentry
+    const sx = 540 + Math.sin(state.pulse * 0.5) * 200;
+    const nearP1 = sx < 410;
+    ctx.beginPath();
+    ctx.arc(sx, 185, 14, 0, Math.PI * 2);
+    ctx.fillStyle = state.sentryAlert > 0.1 && nearP1 ? "#ef4444" : "#fbbf24";
+    ctx.fill();
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(state.sentryAlert > 0.1 && nearP1 ? "!" : "S", sx, 189);
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -2209,8 +2294,10 @@
       drawPhase10();
     } else if (currentPhase === 11) {
       drawPhase11();
-    } else {
+    } else if (currentPhase === 12) {
       drawPhase12();
+    } else {
+      drawPhase13();
     }
 
     requestAnimationFrame(loop);
