@@ -5,6 +5,7 @@
   const phaseTitle = document.getElementById("phase-title");
   const tabPhase1 = document.getElementById("tab-phase-1");
   const tabPhase2 = document.getElementById("tab-phase-2");
+  const tabPhase3 = document.getElementById("tab-phase-3");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -28,6 +29,13 @@
 
   // Phase 2 constants
   const RATCHET = { x: 250, y: 305, radius: 108, hubRadius: 34 };
+
+  // Phase 3 constants
+  const P3_CAPSTANS = [
+    { x: 220, y: 175, radius: 74, hubRadius: 24, targetIdx: 0, label: "TOP: CYAN" },
+    { x: 220, y: 400, radius: 74, hubRadius: 24, targetIdx: 1, label: "BOTTOM: MAGENTA" },
+  ];
+  const P3_JUNCTION = { x: 520, y: 288, radius: 36 };
 
   let soundEnabled = true;
   let audioCtx = null;
@@ -102,14 +110,26 @@
     lowerVineGrowth: 0.25, // 0..1 (grows on CCW)
     cwExplored: false,
     ccwTargetReached: false,
+
+    // Phase 3 specific
+    p3Angles: [2.1, 0], // start offset from targets (0=CYAN, 1=MAGENTA)
+    p3Velocities: [0, 0],
+    p3Selected: 0, // 0 or 1
+    p3DraggingIdx: -1,
+    p3LastDetents: [0, 0],
   };
 
   function setPhase(phase) {
     currentPhase = phase;
     tabPhase1.classList.toggle("active", phase === 1);
     tabPhase2.classList.toggle("active", phase === 2);
+    tabPhase3.classList.toggle("active", phase === 3);
     phaseTitle.textContent =
-      phase === 1 ? "Capstan Introduction" : "Ratchet Rotation";
+      phase === 1
+        ? "Capstan Introduction"
+        : phase === 2
+        ? "Ratchet Rotation"
+        : "Color Matching";
     resetPhase();
   }
 
@@ -128,14 +148,25 @@
     state.lowerVineGrowth = 0.25;
     state.cwExplored = false;
     state.ccwTargetReached = false;
+    state.p3Angles = [2.1, 0];
+    state.p3Velocities = [0, 0];
+    state.p3Selected = 0;
+    state.p3DraggingIdx = -1;
+    state.p3LastDetents = [0, 0];
     completionOverlay.classList.add("hidden");
     updateTutorialUI();
   }
 
-  function getActivePigmentIndex() {
+  function getActivePigmentIndex(angle = state.angle) {
     const twoPi = Math.PI * 2;
-    const norm = ((state.angle % twoPi) + twoPi) % twoPi;
+    const norm = ((angle % twoPi) + twoPi) % twoPi;
     return ((Math.round((norm / twoPi) * 3) % 3) + 3) % 3;
+  }
+
+  function isP3AllMatched() {
+    return P3_CAPSTANS.every(
+      (cap, idx) => getActivePigmentIndex(state.p3Angles[idx]) === cap.targetIdx
+    );
   }
 
   function showCompletion(badge, title, desc, showNext) {
@@ -187,26 +218,62 @@
           'Now rotate <strong>Counter-Clockwise</strong> (<kbd>A</kbd> / <kbd>←</kbd> or drag CCW) to grow the <strong>Shadeward Vine</strong> to the Target Blossom.';
       }
     }
+
+    if (currentPhase === 3) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Vine network activated with matched pigments!";
+        return;
+      }
+      if (!isP3AllMatched()) {
+        stepPill.textContent = "STEP 1 / 2";
+        tutorialText.innerHTML =
+          'Match both coloured capstans to their targets (<strong>CYAN</strong> & <strong>MAGENTA</strong>). Drag either wheel or click to select + <kbd>A</kbd>/<kbd>D</kbd>.';
+      } else {
+        stepPill.textContent = "STEP 2 / 2";
+        tutorialText.innerHTML =
+          'Both pigments matched! Press <kbd>Space</kbd> or <strong>Click the Vine Junction</strong> to activate the network.';
+      }
+    }
   }
 
   function tryActivate() {
-    if (currentPhase !== 1 || state.activated) return;
-    state.hubPress = 1;
-    const activeIdx = getActivePigmentIndex();
-    if (activeIdx === TARGET_PIGMENT_INDEX) {
-      state.activated = true;
-      playActivate(true);
-      updateTutorialUI();
-      setTimeout(() => {
-        showCompletion(
-          "MECHANISM ACTIVATED",
-          "Phase 1 Complete",
-          "You've mastered the basic pigment-shift capstan controls: rotating to shift pigments and engaging the hub to activate the mechanism.",
-          true
-        );
-      }, 650);
-    } else {
-      playActivate(false);
+    if (state.activated) return;
+    if (currentPhase === 1) {
+      state.hubPress = 1;
+      const activeIdx = getActivePigmentIndex();
+      if (activeIdx === TARGET_PIGMENT_INDEX) {
+        state.activated = true;
+        playActivate(true);
+        updateTutorialUI();
+        setTimeout(() => {
+          showCompletion(
+            "MECHANISM ACTIVATED",
+            "Phase 1 Complete",
+            "You've mastered the basic pigment-shift capstan controls: rotating to shift pigments and engaging the hub to activate the mechanism.",
+            true
+          );
+        }, 650);
+      } else {
+        playActivate(false);
+      }
+    } else if (currentPhase === 3) {
+      state.hubPress = 1;
+      if (isP3AllMatched()) {
+        state.activated = true;
+        playActivate(true);
+        updateTutorialUI();
+        setTimeout(() => {
+          showCompletion(
+            "VINE NETWORK ACTIVATED",
+            "Phase 3 Complete",
+            "You matched both coloured capstans to their target pigments and energized the entire vine network.",
+            false
+          );
+        }, 700);
+      } else {
+        playActivate(false);
+      }
     }
   }
 
@@ -222,6 +289,28 @@
 
   canvas.addEventListener("pointerdown", (e) => {
     const pos = getCanvasPos(e);
+    if (currentPhase === 3) {
+      const jDist = Math.hypot(pos.x - P3_JUNCTION.x, pos.y - P3_JUNCTION.y);
+      if (jDist <= P3_JUNCTION.radius + 10) {
+        tryActivate();
+        return;
+      }
+      for (let i = 0; i < P3_CAPSTANS.length; i++) {
+        const cap = P3_CAPSTANS[i];
+        const dx = pos.x - cap.x;
+        const dy = pos.y - cap.y;
+        if (Math.hypot(dx, dy) <= cap.radius + 28 && !state.activated) {
+          state.p3Selected = i;
+          state.p3DraggingIdx = i;
+          state.lastPointerAngle = Math.atan2(dy, dx);
+          canvas.classList.add("dragging");
+          canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+      return;
+    }
+
     const wheel = currentPhase === 1 ? CAPSTAN : RATCHET;
     const dx = pos.x - wheel.x;
     const dy = pos.y - wheel.y;
@@ -241,8 +330,24 @@
   });
 
   canvas.addEventListener("pointermove", (e) => {
-    if (!state.dragging || state.activated) return;
+    if (state.activated) return;
     const pos = getCanvasPos(e);
+
+    if (currentPhase === 3 && state.p3DraggingIdx !== -1) {
+      const cap = P3_CAPSTANS[state.p3DraggingIdx];
+      const dx = pos.x - cap.x;
+      const dy = pos.y - cap.y;
+      const currentAngle = Math.atan2(dy, dx);
+      let delta = currentAngle - state.lastPointerAngle;
+      if (delta > Math.PI) delta -= Math.PI * 2;
+      if (delta < -Math.PI) delta += Math.PI * 2;
+      state.p3Angles[state.p3DraggingIdx] += delta;
+      state.p3Velocities[state.p3DraggingIdx] = delta * 12;
+      state.lastPointerAngle = currentAngle;
+      return;
+    }
+
+    if (!state.dragging) return;
     const wheel = currentPhase === 1 ? CAPSTAN : RATCHET;
     const dx = pos.x - wheel.x;
     const dy = pos.y - wheel.y;
@@ -293,6 +398,7 @@
 
   function endDrag() {
     state.dragging = false;
+    state.p3DraggingIdx = -1;
     canvas.classList.remove("dragging");
   }
 
@@ -320,6 +426,7 @@
 
   tabPhase1.addEventListener("click", () => setPhase(1));
   tabPhase2.addEventListener("click", () => setPhase(2));
+  tabPhase3.addEventListener("click", () => setPhase(3));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -334,6 +441,26 @@
 
     if (!state.activated) {
       const accel = 7.5;
+      if (currentPhase === 3) {
+        const idx = state.p3Selected;
+        if (state.keys.left) state.p3Velocities[idx] -= accel * dt;
+        if (state.keys.right) state.p3Velocities[idx] += accel * dt;
+
+        for (let i = 0; i < P3_CAPSTANS.length; i++) {
+          if (state.p3DraggingIdx !== i) {
+            state.p3Angles[i] += state.p3Velocities[i] * dt;
+            state.p3Velocities[i] *= Math.pow(0.06, dt);
+          }
+          const detent = Math.round((state.p3Angles[i] / (Math.PI * 2)) * 12);
+          if (detent !== state.p3LastDetents[i]) {
+            state.p3LastDetents[i] = detent;
+            playTick(480 + i * 100);
+            updateTutorialUI();
+          }
+        }
+        return;
+      }
+
       if (state.keys.left) state.angularVelocity -= accel * dt;
       if (state.keys.right) state.angularVelocity += accel * dt;
 
@@ -709,6 +836,172 @@
     ctx.fillText("TARGET BLOSSOM", tx, ty + 40);
   }
 
+  // --- PHASE 3 RENDERING ---
+  function drawPhase3() {
+    const allMatched = isP3AllMatched();
+
+    // Conduits from each capstan to the Vine Junction
+    P3_CAPSTANS.forEach((cap, idx) => {
+      const activeIdx = getActivePigmentIndex(state.p3Angles[idx]);
+      const matched = activeIdx === cap.targetIdx;
+      const targetColor = PIGMENTS[cap.targetIdx].hex;
+
+      ctx.strokeStyle = "#263140";
+      ctx.lineWidth = 12;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(cap.x + cap.radius + 8, cap.y);
+      ctx.quadraticCurveTo(380, cap.y, P3_JUNCTION.x, P3_JUNCTION.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = matched ? targetColor : "rgba(100, 116, 139, 0.25)";
+      ctx.lineWidth = matched ? 6 : 3;
+      ctx.beginPath();
+      ctx.moveTo(cap.x + cap.radius + 8, cap.y);
+      ctx.quadraticCurveTo(380, cap.y, P3_JUNCTION.x, P3_JUNCTION.y);
+      ctx.stroke();
+    });
+
+    // Downstream Vine Network (3 blooming branches)
+    const branches = [
+      { x: 770, y: 150, cpX: 640, cpY: 160, color: "#22d3ee" },
+      { x: 790, y: 288, cpX: 650, cpY: 288, color: "#34d399" },
+      { x: 770, y: 426, cpX: 640, cpY: 416, color: "#e879f9" },
+    ];
+    const vineGrowth = state.activated ? state.conduitFlow : allMatched ? 0.35 : 0.12;
+
+    branches.forEach((b) => {
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(P3_JUNCTION.x, P3_JUNCTION.y);
+      ctx.quadraticCurveTo(b.cpX, b.cpY, b.x, b.y);
+      ctx.stroke();
+
+      const steps = 20;
+      const maxStep = Math.floor(steps * vineGrowth);
+      if (maxStep > 0) {
+        ctx.strokeStyle = state.activated ? b.color : "#34d399";
+        ctx.lineWidth = state.activated ? 8 : 5;
+        ctx.beginPath();
+        for (let i = 0; i <= maxStep; i++) {
+          const t = i / steps;
+          const omt = 1 - t;
+          const px = omt * omt * P3_JUNCTION.x + 2 * omt * t * b.cpX + t * t * b.x;
+          const py = omt * omt * P3_JUNCTION.y + 2 * omt * t * b.cpY + t * t * b.y;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+
+      // Blossom node
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, state.activated ? 16 + 3 * Math.sin(state.pulse) : 12, 0, Math.PI * 2);
+      ctx.fillStyle = state.activated ? b.color : "#1e293b";
+      ctx.fill();
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    });
+
+    // Central Vine Junction (Activate button)
+    ctx.save();
+    ctx.translate(P3_JUNCTION.x, P3_JUNCTION.y);
+    const jScale = 1 - state.hubPress * 0.08;
+    ctx.scale(jScale, jScale);
+    ctx.beginPath();
+    ctx.arc(0, 0, P3_JUNCTION.radius, 0, Math.PI * 2);
+    ctx.fillStyle = state.activated ? "#10b981" : allMatched ? "#1e293b" : "#151b24";
+    ctx.fill();
+    ctx.strokeStyle = state.activated ? "#34d399" : allMatched ? "#fbbf24" : "#475569";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 10px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(state.activated ? "ACTIVE" : allMatched ? "ACTIVATE" : "LOCKED", 0, 0);
+    ctx.restore();
+
+    // Coloured Capstans
+    P3_CAPSTANS.forEach((cap, idx) => {
+      const angle = state.p3Angles[idx];
+      const activeIdx = getActivePigmentIndex(angle);
+      const activePigment = PIGMENTS[activeIdx];
+      const targetPigment = PIGMENTS[cap.targetIdx];
+      const matched = activeIdx === cap.targetIdx;
+      const isSelected = state.p3Selected === idx;
+
+      ctx.save();
+      ctx.translate(cap.x, cap.y);
+
+      // Selection / Target ring
+      ctx.beginPath();
+      ctx.arc(0, 0, cap.radius + 14, 0, Math.PI * 2);
+      ctx.strokeStyle = matched ? targetPigment.hex : isSelected ? "#38bdf8" : "rgba(148,163,184,0.2)";
+      ctx.lineWidth = matched || isSelected ? 4 : 2;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.rotate(angle);
+      for (let i = 0; i < 3; i++) {
+        const a0 = (i * Math.PI * 2) / 3 - Math.PI / 3;
+        const a1 = ((i + 1) * Math.PI * 2) / 3 - Math.PI / 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, cap.radius, a0, a1);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(25, 33, 44, 0.9)";
+        ctx.fill();
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        const mid = (a0 + a1) / 2;
+        const nx = Math.cos(mid) * (cap.radius - 20);
+        const ny = Math.sin(mid) * (cap.radius - 20);
+        ctx.beginPath();
+        ctx.arc(nx, ny, 11, 0, Math.PI * 2);
+        ctx.fillStyle = PIGMENTS[i].hex;
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Top pointer
+      ctx.beginPath();
+      ctx.moveTo(0, -cap.radius - 18);
+      ctx.lineTo(-8, -cap.radius - 5);
+      ctx.lineTo(8, -cap.radius - 5);
+      ctx.closePath();
+      ctx.fillStyle = activePigment.hex;
+      ctx.fill();
+
+      // Hub
+      ctx.beginPath();
+      ctx.arc(0, 0, cap.hubRadius, 0, Math.PI * 2);
+      ctx.fillStyle = matched ? targetPigment.hex : "#1e293b";
+      ctx.fill();
+      ctx.strokeStyle = targetPigment.hex;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = matched ? "#0f172a" : "#f8fafc";
+      ctx.font = "700 10px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(matched ? "OK" : activePigment.name.slice(0, 3), 0, 0);
+
+      // Target label
+      ctx.fillStyle = targetPigment.hex;
+      ctx.font = "700 11px Segoe UI, sans-serif";
+      ctx.fillText(cap.label, 0, cap.radius + 28);
+
+      ctx.restore();
+    });
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -724,9 +1017,11 @@
       drawConduit(activePigment);
       drawCapstan(activePigment);
       drawMechanism();
-    } else {
+    } else if (currentPhase === 2) {
       drawVineNetwork();
       drawRatchet();
+    } else {
+      drawPhase3();
     }
 
     requestAnimationFrame(loop);
