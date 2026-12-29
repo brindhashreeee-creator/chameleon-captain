@@ -19,6 +19,7 @@
   const tabPhase14 = document.getElementById("tab-phase-14");
   const tabPhase15 = document.getElementById("tab-phase-15");
   const tabPhase16 = document.getElementById("tab-phase-16");
+  const tabPhase17 = document.getElementById("tab-phase-17");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -192,6 +193,7 @@
     tabPhase14.classList.toggle("active", phase === 14);
     tabPhase15.classList.toggle("active", phase === 15);
     tabPhase16.classList.toggle("active", phase === 16);
+    tabPhase17.classList.toggle("active", phase === 17);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -223,7 +225,9 @@
         ? "Multiple Mechanisms"
         : phase === 15
         ? "Silent Barge Challenge"
-        : "Predator Introduction";
+        : phase === 16
+        ? "Predator Introduction"
+        : "Detection Zones";
     resetPhase();
   }
 
@@ -510,6 +514,17 @@
       tutorialText.innerHTML =
         'Watch the jungle vines for <strong>glowing predator eyes</strong>. Pause when their <strong>detection zone</strong> is active!';
     }
+
+    if (currentPhase === 17) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Avoided all sweeping detection zones!";
+        return;
+      }
+      stepPill.textContent = "DETECTION ZONES";
+      tutorialText.innerHTML =
+        'The predator sweeps its <strong>viewing direction</strong>. Rotate the Capstan only when its cone points <strong>away</strong>!';
+    }
   }
 
   function tryActivate() {
@@ -740,6 +755,33 @@
               "VINE NETWORK ALIGNED",
               "Phase 2 Complete",
               "You've learned how clockwise and counter-clockwise ratchet rotation shifts growth across the connected vine network.",
+              false
+            );
+          }, 650);
+        }
+      }
+    }
+
+    if (currentPhase === 17 && Math.abs(delta) > 0.002 && !state.activated) {
+      // Predator viewing angle sweeps between 0 (right/safe) and PI (left/watching capstan)
+      const viewAngle = Math.PI * (0.5 + 0.5 * Math.sin(state.pulse * 0.55));
+      const watchingCapstan = viewAngle > Math.PI * 0.65;
+      if (watchingCapstan) {
+        state.sentryAlert = 1;
+        state.bargeProgress = Math.max(0, state.bargeProgress - Math.abs(delta) * 0.22);
+        playActivate(false);
+      } else {
+        state.bargeProgress = Math.min(1, state.bargeProgress + Math.abs(delta) * 0.11);
+        if (state.bargeProgress >= 0.98) {
+          state.bargeProgress = 1;
+          state.activated = true;
+          playActivate(true);
+          updateTutorialUI();
+          setTimeout(() => {
+            showCompletion(
+              "DETECTION AVOIDED",
+              "Phase 17 Complete",
+              "You timed your capstan adjustments around the predator's sweeping viewing direction.",
               false
             );
           }, 650);
@@ -987,6 +1029,7 @@
   tabPhase14.addEventListener("click", () => setPhase(14));
   tabPhase15.addEventListener("click", () => setPhase(15));
   tabPhase16.addEventListener("click", () => setPhase(16));
+  tabPhase17.addEventListener("click", () => setPhase(17));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -2491,6 +2534,72 @@
     ctx.restore();
   }
 
+  function drawPhase17() {
+    const px = 560;
+    const py = 295;
+    const viewAngle = Math.PI * (0.5 + 0.5 * Math.sin(state.pulse * 0.55));
+    const watching = viewAngle > Math.PI * 0.65;
+
+    // Sweeping Detection Cone
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.arc(px, py, 320, viewAngle - 0.45, viewAngle + 0.45);
+    ctx.closePath();
+    ctx.fillStyle = watching
+      ? state.sentryAlert > 0.1
+        ? "rgba(239, 68, 68, 0.3)"
+        : "rgba(251, 191, 36, 0.18)"
+      : "rgba(52, 211, 153, 0.1)";
+    ctx.fill();
+    ctx.strokeStyle = watching ? "#fbbf24" : "#34d399";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Predator Body
+    ctx.beginPath();
+    ctx.arc(px, py, 18, 0, Math.PI * 2);
+    ctx.fillStyle = watching ? "#fbbf24" : "#166534";
+    ctx.fill();
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Capstan on left
+    ctx.save();
+    ctx.translate(P4_CAPSTAN.x, P4_CAPSTAN.y);
+    ctx.beginPath();
+    ctx.arc(0, 0, P4_CAPSTAN.radius + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * state.bargeProgress);
+    ctx.strokeStyle = "#34d399";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(state.angle);
+    ctx.beginPath();
+    ctx.arc(0, 0, P4_CAPSTAN.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#1e293b";
+    ctx.fill();
+    ctx.strokeStyle = state.sentryAlert > 0.1 ? "#ef4444" : "#34d399";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * (P4_CAPSTAN.radius + 14), Math.sin(a) * (P4_CAPSTAN.radius + 14));
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 6;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(Math.round(state.bargeProgress * 100) + "%", 0, 4);
+    ctx.restore();
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -2535,8 +2644,10 @@
       drawPhase14();
     } else if (currentPhase === 15) {
       drawPhase15();
-    } else {
+    } else if (currentPhase === 16) {
       drawPhase16();
+    } else {
+      drawPhase17();
     }
 
     requestAnimationFrame(loop);
