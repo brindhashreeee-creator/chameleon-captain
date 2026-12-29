@@ -26,6 +26,7 @@
   const tabPhase21 = document.getElementById("tab-phase-21");
   const tabPhase22 = document.getElementById("tab-phase-22");
   const tabPhase23 = document.getElementById("tab-phase-23");
+  const tabPhase24 = document.getElementById("tab-phase-24");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -222,6 +223,7 @@
     tabPhase21.classList.toggle("active", phase === 21);
     tabPhase22.classList.toggle("active", phase === 22);
     tabPhase23.classList.toggle("active", phase === 23);
+    tabPhase24.classList.toggle("active", phase === 24);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -267,7 +269,9 @@
         ? "Multi Node Network"
         : phase === 22
         ? "Advanced Pigment Logics"
-        : "Ultimate Stealth";
+        : phase === 23
+        ? "Ultimate Stealth"
+        : "Final Barge Challenge";
     resetPhase();
   }
 
@@ -642,6 +646,17 @@
       tutorialText.innerHTML =
         'Evade <strong>2 Sentries</strong> AND <strong>2 Camouflage Predators</strong>! Rotate only when all are clear.';
     }
+
+    if (currentPhase === 24) {
+      if (state.activated) {
+        stepPill.textContent = "ALL PHASES COMPLETE";
+        tutorialText.innerHTML = "Final Barge Challenge conquered! You are a Chromatic Jungle Master.";
+        return;
+      }
+      stepPill.textContent = "FINAL CHALLENGE";
+      tutorialText.innerHTML =
+        'Haul the <strong>Extremely Heavy Barge</strong>: rotate <strong>CW</strong> (Upper) / <strong>CCW</strong> (Lower) around obstacles against strong currents!';
+    }
   }
 
   function tryActivate() {
@@ -985,6 +1000,11 @@
           }, 650);
         }
       }
+    }
+
+    if (currentPhase === 24 && Math.abs(delta) > 0.002 && !state.activated) {
+      state.bargeLane = delta > 0 ? 0 : 1;
+      state.bargeProgress = Math.min(1, state.bargeProgress + Math.abs(delta) * 0.065);
     }
 
     if (currentPhase === 23 && Math.abs(delta) > 0.002 && !state.activated) {
@@ -1359,6 +1379,7 @@
   tabPhase21.addEventListener("click", () => setPhase(21));
   tabPhase22.addEventListener("click", () => setPhase(22));
   tabPhase23.addEventListener("click", () => setPhase(23));
+  tabPhase24.addEventListener("click", () => setPhase(24));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -1478,10 +1499,11 @@
         state.bargeProgress = Math.max(0, state.bargeProgress - currentStrength * dt);
       }
 
-      if (currentPhase === 9 || currentPhase === 20) {
-        if (currentPhase === 20) {
+      if (currentPhase === 9 || currentPhase === 20 || currentPhase === 24) {
+        if (currentPhase === 20 || currentPhase === 24) {
           // Strong current pushes heavy barge back
-          state.bargeProgress = Math.max(0, state.bargeProgress - 0.035 * dt);
+          const push = currentPhase === 24 ? 0.048 : 0.035;
+          state.bargeProgress = Math.max(0, state.bargeProgress - push * dt);
         } else {
           state.bargeProgress = Math.min(1, state.bargeProgress + 0.085 * dt);
         }
@@ -1498,9 +1520,11 @@
           updateTutorialUI();
           setTimeout(() => {
             showCompletion(
-              currentPhase === 20 ? "LEVEL 4 COMPLETE" : "OBSTACLES CLEARED",
-              currentPhase === 20 ? "Dangerous Passage Complete" : "Phase 9 Complete",
-              currentPhase === 20
+              currentPhase === 24 ? "LEVEL 5 COMPLETE" : currentPhase === 20 ? "LEVEL 4 COMPLETE" : "OBSTACLES CLEARED",
+              currentPhase === 24 ? "Final Barge Challenge Complete" : currentPhase === 20 ? "Dangerous Passage Complete" : "Phase 9 Complete",
+              currentPhase === 24
+                ? "You mastered all capstan networks, steered around jungle obstacles, and hauled the extremely heavy barge against strong currents!"
+                : currentPhase === 20
                 ? "You guided the heavy barge through the dangerous jungle waterway, avoiding predators, obstacles, and strong currents!"
                 : "You adjusted the vine network to steer the barge safely past the floating jungle obstacles.",
               false
@@ -3205,6 +3229,14 @@
     });
   }
 
+  function drawPhase24() {
+    drawPhase9();
+    ctx.fillStyle = "#f59e0b";
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("EXTREMELY HEAVY BARGE — STRONG CURRENTS", 560, 145);
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -3263,8 +3295,10 @@
       drawPhase21();
     } else if (currentPhase === 22) {
       drawPhase22();
-    } else {
+    } else if (currentPhase === 23) {
       drawPhase23();
+    } else {
+      drawPhase24();
     }
 
     requestAnimationFrame(loop);
