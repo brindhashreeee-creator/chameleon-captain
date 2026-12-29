@@ -8,6 +8,7 @@
   const tabPhase3 = document.getElementById("tab-phase-3");
   const tabPhase4 = document.getElementById("tab-phase-4");
   const tabPhase5 = document.getElementById("tab-phase-5");
+  const tabPhase6 = document.getElementById("tab-phase-6");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -150,6 +151,7 @@
     tabPhase3.classList.toggle("active", phase === 3);
     tabPhase4.classList.toggle("active", phase === 4);
     tabPhase5.classList.toggle("active", phase === 5);
+    tabPhase6.classList.toggle("active", phase === 6);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -159,7 +161,9 @@
         ? "Color Matching"
         : phase === 4
         ? "Barge Movement"
-        : "First Challenge";
+        : phase === 5
+        ? "First Challenge"
+        : "Moving Currents";
     resetPhase();
   }
 
@@ -301,6 +305,17 @@
         tutorialText.innerHTML =
           'Winch unlocked! Rotate the bottom <strong>Ratchet Clockwise</strong> to haul the barge to the destination.';
       }
+    }
+
+    if (currentPhase === 6) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "You overcame the shifting currents and moored the barge!";
+        return;
+      }
+      stepPill.textContent = "LEVEL 2";
+      tutorialText.innerHTML =
+        'Shifting currents push the barge back! Keep rotating the Capstan <strong>Clockwise</strong> (<kbd>D</kbd> / <kbd>→</kbd> or drag CW) to overcome the current.';
     }
   }
 
@@ -501,7 +516,7 @@
       }
     }
 
-    if (currentPhase === 4 && Math.abs(delta) > 0.001) {
+    if ((currentPhase === 4 || currentPhase === 6) && Math.abs(delta) > 0.001) {
       // Clockwise (delta > 0) reels in the rope and pulls the barge
       state.bargeProgress = Math.max(
         0,
@@ -514,9 +529,11 @@
         updateTutorialUI();
         setTimeout(() => {
           showCompletion(
-            "BARGE MOORED",
-            "Phase 4 Complete",
-            "You operated the dockside capstan to reel in the tow rope and pull the barge safely across the calm water.",
+            currentPhase === 4 ? "BARGE MOORED" : "CURRENTS OVERCOME",
+            currentPhase === 4 ? "Phase 4 Complete" : "Phase 6 Complete",
+            currentPhase === 4
+              ? "You operated the dockside capstan to reel in the tow rope and pull the barge safely across the calm water."
+              : "You adjusted the capstan to overcome the shifting water currents and moored the barge!",
             false
           );
         }, 650);
@@ -558,6 +575,7 @@
   tabPhase3.addEventListener("click", () => setPhase(3));
   tabPhase4.addEventListener("click", () => setPhase(4));
   tabPhase5.addEventListener("click", () => setPhase(5));
+  tabPhase6.addEventListener("click", () => setPhase(6));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -632,6 +650,12 @@
         const delta = state.angularVelocity * dt;
         applyRotationDelta(delta);
         state.angularVelocity *= Math.pow(0.06, dt);
+      }
+
+      if (currentPhase === 6) {
+        // Shifting current pushes barge backward (0.04 to 0.11 per sec)
+        const currentStrength = 0.055 + 0.045 * Math.sin(state.pulse * 0.55);
+        state.bargeProgress = Math.max(0, state.bargeProgress - currentStrength * dt);
       }
 
       if (currentPhase === 1 && !state.hasRotatedEnough && state.totalRotated > 1.2) {
@@ -1471,6 +1495,38 @@
     ctx.restore();
   }
 
+  function drawPhase6() {
+    drawPhase4();
+
+    // Overlay animated current arrows/streaks on the water
+    const strength = 0.55 + 0.45 * Math.sin(state.pulse * 0.55);
+    ctx.save();
+    ctx.strokeStyle = `rgba(56, 189, 248, ${0.25 + strength * 0.35})`;
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 6; i++) {
+      const offset = ((state.pulse * (55 + strength * 40) + i * 95) % 540);
+      const sx = 320 + offset;
+      const sy = P4_WATER_Y + 32 + (i % 3) * 38;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + 34, sy);
+      ctx.lineTo(sx + 26, sy - 6);
+      ctx.moveTo(sx + 34, sy);
+      ctx.lineTo(sx + 26, sy + 6);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(
+      `CURRENT: ${strength > 0.65 ? "STRONG EBB ➔" : "MODERATE EBB ➔"}`,
+      canvas.width - 24,
+      P4_WATER_Y + 24
+    );
+    ctx.restore();
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -1493,8 +1549,10 @@
       drawPhase3();
     } else if (currentPhase === 4) {
       drawPhase4();
-    } else {
+    } else if (currentPhase === 5) {
       drawPhase5();
+    } else {
+      drawPhase6();
     }
 
     requestAnimationFrame(loop);
