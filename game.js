@@ -13,6 +13,7 @@
   const tabPhase8 = document.getElementById("tab-phase-8");
   const tabPhase9 = document.getElementById("tab-phase-9");
   const tabPhase10 = document.getElementById("tab-phase-10");
+  const tabPhase11 = document.getElementById("tab-phase-11");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -162,6 +163,9 @@
     p7LastDetents: [0, 0],
     // Phase 8/9 specific
     bargeLane: 0, // 0 = upper lane, 1 = lower lane
+
+    // Phase 11 specific
+    sentryAlert: 0,
   };
 
   function setPhase(phase) {
@@ -176,6 +180,7 @@
     tabPhase8.classList.toggle("active", phase === 8);
     tabPhase9.classList.toggle("active", phase === 9);
     tabPhase10.classList.toggle("active", phase === 10);
+    tabPhase11.classList.toggle("active", phase === 11);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -195,7 +200,9 @@
         ? "Direction Control"
         : phase === 9
         ? "Jungle Obstacles"
-        : "Heavy Barge";
+        : phase === 10
+        ? "Heavy Barge"
+        : "Sentry Introduction";
     resetPhase();
   }
 
@@ -234,6 +241,7 @@
     state.p7DraggingIdx = -1;
     state.p7LastDetents = [0, 0];
     state.bargeLane = 0;
+    state.sentryAlert = 0;
     completionOverlay.classList.add("hidden");
     updateTutorialUI();
   }
@@ -412,6 +420,17 @@
       tutorialText.innerHTML =
         'Strong currents! Rotate the Capstan <strong>Clockwise</strong> (<kbd>D</kbd> / <kbd>→</kbd> or drag CW) steadily to haul the Heavy Barge.';
     }
+
+    if (currentPhase === 11) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Capstan charged undetected! Silent Walkway cleared.";
+        return;
+      }
+      stepPill.textContent = "LEVEL 3 — STEALTH";
+      tutorialText.innerHTML =
+        'Observe the <strong>Sentries</strong> on the central walkway. Rotate the Capstan <strong>only when they are far away</strong>!';
+    }
   }
 
   function tryActivate() {
@@ -463,6 +482,9 @@
       y: (e.clientY - rect.top) * scaleY,
       // Phase 8/9 specific
     bargeLane: 0, // 0 = upper lane, 1 = lower lane
+
+    // Phase 11 specific
+    sentryAlert: 0,
   };
   }
 
@@ -645,6 +667,34 @@
       }
     }
 
+    if (currentPhase === 11 && Math.abs(delta) > 0.002 && !state.activated) {
+      // Check if either sentry is within hearing range of the capstan
+      const s1x = 520 + Math.sin(state.pulse * 0.55) * 210;
+      const s2x = 520 - Math.sin(state.pulse * 0.42) * 210;
+      const heard = s1x < 420 || s2x < 420;
+      if (heard) {
+        state.sentryAlert = 1;
+        state.bargeProgress = Math.max(0, state.bargeProgress - Math.abs(delta) * 0.25);
+        playActivate(false);
+      } else {
+        state.bargeProgress = Math.min(1, state.bargeProgress + Math.abs(delta) * 0.12);
+        if (state.bargeProgress >= 0.98) {
+          state.bargeProgress = 1;
+          state.activated = true;
+          playActivate(true);
+          updateTutorialUI();
+          setTimeout(() => {
+            showCompletion(
+              "UNDETECTED",
+              "Phase 11 Complete",
+              "You observed the sound-sensitive sentries and operated the capstan silently while they were out of earshot.",
+              false
+            );
+          }, 650);
+        }
+      }
+    }
+
     if (currentPhase === 9 && Math.abs(delta) > 0.001) {
       state.bargeLane = delta > 0 ? 0 : 1; // CW = Upper, CCW = Lower
     }
@@ -744,6 +794,7 @@
   tabPhase8.addEventListener("click", () => setPhase(8));
   tabPhase9.addEventListener("click", () => setPhase(9));
   tabPhase10.addEventListener("click", () => setPhase(10));
+  tabPhase11.addEventListener("click", () => setPhase(11));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -755,6 +806,7 @@
   function update(dt) {
     state.pulse += dt * 3;
     state.hubPress = Math.max(0, state.hubPress - dt * 4);
+    state.sentryAlert = Math.max(0, state.sentryAlert - dt * 1.5);
 
     if (!state.activated) {
       const accel = 7.5;
@@ -1983,6 +2035,78 @@
     ctx.fillText("HEAVY BARGE — STRONG CURRENT", 560, 120);
   }
 
+  function drawPhase11() {
+    // Central Walkway
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(300, 220, 520, 150);
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(300, 220, 520, 150);
+    ctx.fillStyle = "#64748b";
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("CENTRAL WALKWAY", 560, 206);
+
+    // Sound-sensitive Sentries patrolling
+    const sentries = [
+      { x: 520 + Math.sin(state.pulse * 0.55) * 210, y: 265 },
+      { x: 520 - Math.sin(state.pulse * 0.42) * 210, y: 325 },
+    ];
+    sentries.forEach((s) => {
+      const near = s.x < 420;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 110, 0, Math.PI * 2);
+      ctx.fillStyle = state.sentryAlert > 0.1 && near ? "rgba(248, 113, 113, 0.22)" : "rgba(251, 191, 36, 0.08)";
+      ctx.fill();
+      ctx.strokeStyle = near ? "#f87171" : "rgba(251, 191, 36, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 14, 0, Math.PI * 2);
+      ctx.fillStyle = state.sentryAlert > 0.1 && near ? "#ef4444" : "#fbbf24";
+      ctx.fill();
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "700 11px Segoe UI, sans-serif";
+      ctx.fillText(state.sentryAlert > 0.1 && near ? "!" : "S", s.x, s.y + 4);
+    });
+
+    // Capstan on left
+    ctx.save();
+    ctx.translate(P4_CAPSTAN.x, P4_CAPSTAN.y);
+    ctx.beginPath();
+    ctx.arc(0, 0, P4_CAPSTAN.radius + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * state.bargeProgress);
+    ctx.strokeStyle = "#34d399";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(state.angle);
+    ctx.beginPath();
+    ctx.arc(0, 0, P4_CAPSTAN.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#1e293b";
+    ctx.fill();
+    ctx.strokeStyle = state.sentryAlert > 0.1 ? "#f87171" : "#34d399";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * (P4_CAPSTAN.radius + 14), Math.sin(a) * (P4_CAPSTAN.radius + 14));
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 6;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(Math.round(state.bargeProgress * 100) + "%", 0, 4);
+    ctx.restore();
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -2015,8 +2139,10 @@
       drawPhase8();
     } else if (currentPhase === 9) {
       drawPhase9();
-    } else {
+    } else if (currentPhase === 10) {
       drawPhase10();
+    } else {
+      drawPhase11();
     }
 
     requestAnimationFrame(loop);
