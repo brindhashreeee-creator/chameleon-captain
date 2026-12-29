@@ -16,6 +16,7 @@
   const tabPhase11 = document.getElementById("tab-phase-11");
   const tabPhase12 = document.getElementById("tab-phase-12");
   const tabPhase13 = document.getElementById("tab-phase-13");
+  const tabPhase14 = document.getElementById("tab-phase-14");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -186,6 +187,7 @@
     tabPhase11.classList.toggle("active", phase === 11);
     tabPhase12.classList.toggle("active", phase === 12);
     tabPhase13.classList.toggle("active", phase === 13);
+    tabPhase14.classList.toggle("active", phase === 14);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
@@ -211,7 +213,9 @@
         ? "Sentry Introduction"
         : phase === 12
         ? "Silent Operation"
-        : "Patrol Timing";
+        : phase === 13
+        ? "Patrol Timing"
+        : "Multiple Mechanisms";
     resetPhase();
   }
 
@@ -463,6 +467,19 @@
       tutorialText.innerHTML =
         'Sentries move between patrol points <strong>P1–P3</strong>. Pull the barge <strong>Clockwise</strong> when they are away from <strong>P1</strong>!';
     }
+
+    if (currentPhase === 14) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Both mechanisms activated undetected!";
+        return;
+      }
+      stepPill.textContent = state.p7Charges[0] < 1 ? "STEP 1 / 2" : "STEP 2 / 2";
+      tutorialText.innerHTML =
+        state.p7Charges[0] < 1
+          ? 'Charge <strong>Capstan A</strong> while avoiding the patrolling sentry!'
+          : 'Capstan A locked! Now charge <strong>Capstan B</strong> while avoiding the sentry.';
+    }
   }
 
   function tryActivate() {
@@ -523,7 +540,7 @@
 
   canvas.addEventListener("pointerdown", (e) => {
     const pos = getCanvasPos(e);
-    if (currentPhase === 7) {
+    if (currentPhase === 7 || currentPhase === 14) {
       for (let i = 0; i < P7_CAPSTANS.length; i++) {
         const w = P7_CAPSTANS[i];
         const dx = pos.x - w.x;
@@ -601,7 +618,7 @@
     if (state.activated) return;
     const pos = getCanvasPos(e);
 
-    if (currentPhase === 7 && state.p7DraggingIdx !== -1) {
+    if ((currentPhase === 7 || currentPhase === 14) && state.p7DraggingIdx !== -1) {
       const idx = state.p7DraggingIdx;
       const w = P7_CAPSTANS[idx];
       const dx = pos.x - w.x;
@@ -882,6 +899,7 @@
   tabPhase11.addEventListener("click", () => setPhase(11));
   tabPhase12.addEventListener("click", () => setPhase(12));
   tabPhase13.addEventListener("click", () => setPhase(13));
+  tabPhase14.addEventListener("click", () => setPhase(14));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -898,7 +916,7 @@
 
     if (!state.activated) {
       const accel = 7.5;
-      if (currentPhase === 7) {
+      if (currentPhase === 7 || currentPhase === 14) {
         const idx = state.p7Selected;
         if (state.keys.left) state.p7Velocities[idx] -= accel * dt;
         if (state.keys.right) state.p7Velocities[idx] += accel * dt;
@@ -1882,6 +1900,18 @@
   function applyP7Delta(idx, delta) {
     if (state.activated || Math.abs(delta) <= 0.001) return;
     if (idx === 1 && state.p7Charges[0] < 1) return; // Must complete A before B
+
+    if (currentPhase === 14) {
+      const sx = 330 + Math.sin(state.pulse * 0.55) * 160;
+      const capX = P7_CAPSTANS[idx].x;
+      if (Math.abs(sx - capX) < 95) {
+        state.sentryAlert = 1;
+        state.p7Charges[idx] = Math.max(0, state.p7Charges[idx] - Math.abs(delta) * 0.22);
+        playActivate(false);
+        return;
+      }
+    }
+
     if (delta > 0) {
       state.p7Charges[idx] = Math.min(1, state.p7Charges[idx] + delta * 0.14);
       if (idx === 0 && state.p7Charges[0] >= 1) {
@@ -2258,6 +2288,36 @@
     ctx.fillText(state.sentryAlert > 0.1 && nearP1 ? "!" : "S", sx, 189);
   }
 
+  function drawPhase14() {
+    drawPhase7();
+
+    // Patrolling Sentry above Capstans A & B
+    const sx = 330 + Math.sin(state.pulse * 0.55) * 160;
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(170, 145);
+    ctx.lineTo(490, 145);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(sx, 145, 95, 0, Math.PI * 2);
+    ctx.fillStyle = state.sentryAlert > 0.1 ? "rgba(248, 113, 113, 0.2)" : "rgba(251, 191, 36, 0.08)";
+    ctx.fill();
+    ctx.strokeStyle = state.sentryAlert > 0.1 ? "#f87171" : "rgba(251, 191, 36, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(sx, 145, 14, 0, Math.PI * 2);
+    ctx.fillStyle = state.sentryAlert > 0.1 ? "#ef4444" : "#fbbf24";
+    ctx.fill();
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(state.sentryAlert > 0.1 ? "!" : "S", sx, 149);
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -2296,8 +2356,10 @@
       drawPhase11();
     } else if (currentPhase === 12) {
       drawPhase12();
-    } else {
+    } else if (currentPhase === 13) {
       drawPhase13();
+    } else {
+      drawPhase14();
     }
 
     requestAnimationFrame(loop);
