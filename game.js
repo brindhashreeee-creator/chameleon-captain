@@ -6,6 +6,7 @@
   const tabPhase1 = document.getElementById("tab-phase-1");
   const tabPhase2 = document.getElementById("tab-phase-2");
   const tabPhase3 = document.getElementById("tab-phase-3");
+  const tabPhase4 = document.getElementById("tab-phase-4");
   const stepPill = document.getElementById("step-pill");
   const tutorialText = document.getElementById("tutorial-text");
   const completionOverlay = document.getElementById("completion-overlay");
@@ -36,6 +37,12 @@
     { x: 220, y: 400, radius: 74, hubRadius: 24, targetIdx: 1, label: "BOTTOM: MAGENTA" },
   ];
   const P3_JUNCTION = { x: 520, y: 288, radius: 36 };
+
+  // Phase 4 constants
+  const P4_CAPSTAN = { x: 185, y: 295, radius: 86, hubRadius: 28 };
+  const P4_BARGE_START_X = 760;
+  const P4_BARGE_END_X = 365;
+  const P4_WATER_Y = 330;
 
   let soundEnabled = true;
   let audioCtx = null;
@@ -117,6 +124,9 @@
     p3Selected: 0, // 0 or 1
     p3DraggingIdx: -1,
     p3LastDetents: [0, 0],
+
+    // Phase 4 specific
+    bargeProgress: 0, // 0 (start) -> 1 (destination)
   };
 
   function setPhase(phase) {
@@ -124,12 +134,15 @@
     tabPhase1.classList.toggle("active", phase === 1);
     tabPhase2.classList.toggle("active", phase === 2);
     tabPhase3.classList.toggle("active", phase === 3);
+    tabPhase4.classList.toggle("active", phase === 4);
     phaseTitle.textContent =
       phase === 1
         ? "Capstan Introduction"
         : phase === 2
         ? "Ratchet Rotation"
-        : "Color Matching";
+        : phase === 3
+        ? "Color Matching"
+        : "Barge Movement";
     resetPhase();
   }
 
@@ -153,6 +166,7 @@
     state.p3Selected = 0;
     state.p3DraggingIdx = -1;
     state.p3LastDetents = [0, 0];
+    state.bargeProgress = 0;
     completionOverlay.classList.add("hidden");
     updateTutorialUI();
   }
@@ -235,6 +249,17 @@
           'Both pigments matched! Press <kbd>Space</kbd> or <strong>Click the Vine Junction</strong> to activate the network.';
       }
     }
+
+    if (currentPhase === 4) {
+      if (state.activated) {
+        stepPill.textContent = "COMPLETE";
+        tutorialText.innerHTML = "Barge moored at destination!";
+        return;
+      }
+      stepPill.textContent = "PULL BARGE";
+      tutorialText.innerHTML =
+        'Rotate the Capstan <strong>Clockwise</strong> (<kbd>D</kbd> / <kbd>→</kbd> or drag CW) to reel in the rope and pull the barge to the mooring.';
+    }
   }
 
   function tryActivate() {
@@ -311,7 +336,8 @@
       return;
     }
 
-    const wheel = currentPhase === 1 ? CAPSTAN : RATCHET;
+    const wheel =
+      currentPhase === 1 ? CAPSTAN : currentPhase === 2 ? RATCHET : P4_CAPSTAN;
     const dx = pos.x - wheel.x;
     const dy = pos.y - wheel.y;
     const dist = Math.hypot(dx, dy);
@@ -348,7 +374,8 @@
     }
 
     if (!state.dragging) return;
-    const wheel = currentPhase === 1 ? CAPSTAN : RATCHET;
+    const wheel =
+      currentPhase === 1 ? CAPSTAN : currentPhase === 2 ? RATCHET : P4_CAPSTAN;
     const dx = pos.x - wheel.x;
     const dy = pos.y - wheel.y;
     const currentAngle = Math.atan2(dy, dx);
@@ -394,6 +421,28 @@
         }
       }
     }
+
+    if (currentPhase === 4 && Math.abs(delta) > 0.001) {
+      // Clockwise (delta > 0) reels in the rope and pulls the barge
+      state.bargeProgress = Math.max(
+        0,
+        Math.min(1, state.bargeProgress + delta * 0.065)
+      );
+      if (state.bargeProgress >= 0.98 && !state.activated) {
+        state.bargeProgress = 1;
+        state.activated = true;
+        playActivate(true);
+        updateTutorialUI();
+        setTimeout(() => {
+          showCompletion(
+            "BARGE MOORED",
+            "Phase 4 Complete",
+            "You operated the dockside capstan to reel in the tow rope and pull the barge safely across the calm water.",
+            false
+          );
+        }, 650);
+      }
+    }
   }
 
   function endDrag() {
@@ -427,6 +476,7 @@
   tabPhase1.addEventListener("click", () => setPhase(1));
   tabPhase2.addEventListener("click", () => setPhase(2));
   tabPhase3.addEventListener("click", () => setPhase(3));
+  tabPhase4.addEventListener("click", () => setPhase(4));
   replayBtn.addEventListener("click", resetPhase);
   nextPhaseBtn.addEventListener("click", () => setPhase(2));
   resetBtn.addEventListener("click", resetPhase);
@@ -1002,6 +1052,133 @@
     });
   }
 
+  // --- PHASE 4 RENDERING ---
+  function drawPhase4() {
+    // Calm water
+    const waterGrad = ctx.createLinearGradient(0, P4_WATER_Y, 0, canvas.height);
+    waterGrad.addColorStop(0, "rgba(14, 116, 144, 0.35)");
+    waterGrad.addColorStop(1, "rgba(15, 23, 42, 0.9)");
+    ctx.fillStyle = waterGrad;
+    ctx.fillRect(280, P4_WATER_Y, canvas.width - 280, canvas.height - P4_WATER_Y);
+
+    // Subtle water ripples
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.2)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 5; i++) {
+      const rx = 340 + i * 115 + Math.sin(state.pulse * 0.6 + i) * 12;
+      const ry = P4_WATER_Y + 38 + (i % 2) * 28;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx + 46, ry);
+      ctx.stroke();
+    }
+
+    // Left Dock
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(0, P4_WATER_Y - 12, 300, canvas.height - P4_WATER_Y + 12);
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, P4_WATER_Y - 12);
+    ctx.lineTo(300, P4_WATER_Y - 12);
+    ctx.lineTo(300, canvas.height);
+    ctx.stroke();
+
+    // Destination Mooring Post
+    ctx.fillStyle = state.activated ? "#34d399" : "#fbbf24";
+    ctx.fillRect(P4_BARGE_END_X - 42, P4_WATER_Y - 52, 10, 42);
+    ctx.beginPath();
+    ctx.arc(P4_BARGE_END_X - 37, P4_WATER_Y - 56, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("DESTINATION", P4_BARGE_END_X - 37, P4_WATER_Y - 72);
+
+    // Barge position
+    const bargeX =
+      P4_BARGE_START_X + (P4_BARGE_END_X - P4_BARGE_START_X) * state.bargeProgress;
+    const bobY = Math.sin(state.pulse * 0.9) * 3;
+    const bargeY = P4_WATER_Y - 4 + bobY;
+
+    // Tow Rope from Capstan to Barge bow
+    ctx.strokeStyle = "#d97706";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(P4_CAPSTAN.x + 28, P4_CAPSTAN.y);
+    ctx.lineTo(bargeX - 48, bargeY - 10);
+    ctx.stroke();
+
+    // Small Barge
+    ctx.save();
+    ctx.translate(bargeX, bargeY);
+    ctx.beginPath();
+    ctx.moveTo(-55, -14);
+    ctx.lineTo(55, -14);
+    ctx.lineTo(42, 16);
+    ctx.lineTo(-42, 16);
+    ctx.closePath();
+    ctx.fillStyle = "#334155";
+    ctx.fill();
+    ctx.strokeStyle = state.activated ? "#34d399" : "#94a3b8";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Cargo crate on barge
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillRect(-20, -34, 40, 20);
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-20, -34, 40, 20);
+    ctx.restore();
+
+    // Dockside Capstan
+    ctx.save();
+    ctx.translate(P4_CAPSTAN.x, P4_CAPSTAN.y);
+    ctx.beginPath();
+    ctx.arc(0, 0, P4_CAPSTAN.radius + 12, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(251, 191, 36, 0.35)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(state.angle);
+    ctx.beginPath();
+    ctx.arc(0, 0, P4_CAPSTAN.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#1e293b";
+    ctx.fill();
+    ctx.strokeStyle = "#64748b";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * (P4_CAPSTAN.radius + 18), Math.sin(a) * (P4_CAPSTAN.radius + 18));
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 7;
+      ctx.lineCap = "round";
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, P4_CAPSTAN.hubRadius, 0, Math.PI * 2);
+    ctx.fillStyle = state.activated ? "#10b981" : "#0f172a";
+    ctx.fill();
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 10px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(Math.round(state.bargeProgress * 100) + "%", 0, 0);
+    ctx.restore();
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -1020,8 +1197,10 @@
     } else if (currentPhase === 2) {
       drawVineNetwork();
       drawRatchet();
-    } else {
+    } else if (currentPhase === 3) {
       drawPhase3();
+    } else {
+      drawPhase4();
     }
 
     requestAnimationFrame(loop);
